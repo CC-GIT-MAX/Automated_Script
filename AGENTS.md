@@ -1,187 +1,149 @@
-﻿# AGENTS.md -- Automated Script Summary (ROOT)
+﻿# AGENTS.md — Automated Script Summary（ROOT）
 
-> This file is the **master** set of rules for all scripts in this repository.
-> Each script subdirectory has its **own** `AGENTS.md` with rules specific to that script.
-> When in doubt: root AGENTS.md is the baseline; per-script AGENTS.md adds specifics.
+> 本文件是仓库里**所有脚本的规则总册**。
+> 每个脚本子目录有自己的 `AGENTS.md`，写本脚本专属的规则。
+> 不确定时：根 AGENTS.md 是基线；per-script AGENTS.md 在基线之上加具体规则。
 
-## Repository Purpose
+---
 
-This repository is the **summary, version control, and governance** point for all the
-Codex-automation scripts used across embedded (IAR) and other projects. The scripts
-themselves are organized into the following top-level folders:
+## 仓库定位
 
-| Folder | Purpose |
+本仓库是所有 Codex-automation 脚本（跨嵌入式 IAR 以及其它项目）的**汇总、版本控制、治理中心**。脚本按下面的顶层目录组织：
+
+| 文件夹 | 用途 |
 |---|---|
-| `01_Build_Automation/` | Per-project build + compile-fix scripts (deployed to `.scripts\` in each project) |
-| `02_Template_Management/` | Bootstrap new projects, sync updates from this template |
-| `03_Helper_Libraries/` | Shared `.bat` and `.ps1` helpers used by the above |
-| `04_File_Watcher/` | PowerShell scripts that auto-build on file save |
-| `05_Documentation/` | `AGENTS.md` templates, prompt library, fill-in checklist |
-| `06_Project_Examples/` | A working example showing all scripts in action (YTM32B1MD1 FlexCAN) |
-| `_tracking/` | `TODO.md`, `IMPROVEMENTS.md`, `CHANGELOG.md` (the underscore prefix marks it as meta, not a script) |
+| `01_Build_Automation/` | 各项目的 build + compile-fix 脚本（部署到每个项目的 `.scripts\`） |
+| `02_Template_Management/` | bootstrap 新项目、同步本模板的更新 |
+| `03_Helper_Libraries/` | 上面这些脚本共用的 `.bat` / `.ps1` helper |
+| `04_File_Watcher/` | 保存即自动 build 的 PowerShell 脚本 |
+| `05_Documentation/` | `AGENTS.md` 模板、提示词库、填写清单 |
+| `06_Project_Examples/` | 一个完整可工作的示例（YTM32B1MD1 FlexCAN） |
+| `_tracking/` | `TODO.md`、`IMPROVEMENTS.md`、`CHANGELOG.md`（下划线前缀表示这是元数据，不是脚本） |
 
-> **For how the repository is organized and how to add new scripts/categories, see
-> [`_REPOSITORY_STRUCTURE.md`](_REPOSITORY_STRUCTURE.md).** That file is the source of
-> truth for "where do I put this new script?" questions.
+> **关于仓库组织方式以及如何新增脚本 / 分类，详见**
+> **[`_REPOSITORY_STRUCTURE.md`](_REPOSITORY_STRUCTURE.md)** —— 那是"新脚本放哪里"问题的真相。
 
-## Tracking (read this first)
+---
 
-- **`_tracking/TODO.md`** -- pending tasks, ordered by priority
-- **`_tracking/IMPROVEMENTS.md`** -- ideas for future enhancements
-- **`_tracking/CHANGELOG.md`** -- dated log of what changed in this repo
-- **`_tracking/PITFALLS.md`** -- known failures and mandatory prevention rules
+## 跟踪（先看这些）
 
-Before adding a new script, **check TODO.md and IMPROVEMENTS.md** to see if it''s already
-planned. When you finish a task, **move it from TODO.md to CHANGELOG.md**.
+- **`_tracking/TODO.md`** —— 待办任务，按优先级排序
+- **`_tracking/IMPROVEMENTS.md`** —— 后续增强想法
+- **`_tracking/CHANGELOG.md`** —— 变更历史
 
-## Universal Script Rules (apply to ALL scripts in this repo)
+---
 
-These rules are non-negotiable. They were learned from real bugs during development
-(see CHANGELOG.md for the full list of "lessons learned").
+## 通用脚本规则（适用于本仓库**所有**脚本）
 
-### 1. Encoding & Output
+这些规则不可妥协。它们来自开发过程中的真实 bug（完整"踩过的坑"列表见 `CHANGELOG.md`）。
 
-- First line of every `.bat` script MUST be `chcp 65001 > nul` (UTF-8 output)
-- Use **ASCII-only** output in scripts (English). Non-ASCII / Chinese goes in
-  `AGENTS.md` and `README.md`, never in script output. Reason: cmd code page
-  mismatches garble non-ASCII bytes.
-- File encoding MUST be **ASCII (no BOM)**. If using PowerShell to write `.bat`
-  files, use `-Encoding ascii` (not `-Encoding utf8` which adds BOM and breaks
-  cmd parsing).
+### 1. 编码与输出
 
-### 2. Script Architecture
+- 每个 `.bat` 脚本第一行必须是 `chcp 65001 > nul`（UTF-8 输出）
+- 脚本输出**用 ASCII**（英文）。非 ASCII / 中文写在 `AGENTS.md` 和 `README.md` 里，**不要**写在脚本输出里。理由：cmd 代码页不匹配会让中文乱码。
+- 文件编码必须是 **ASCII（无 BOM）**。如果用 PowerShell 写 `.bat`，用 `-Encoding ascii`（**不要**用 `-Encoding utf8`，会加 BOM，断 cmd 解析）。
 
-- Use `goto :LABEL` + a **single** `exit /b` at the end. Do NOT use `exit /b`
-  inside `if () (...)` blocks. Reason: chcp 65001 + nested `if` + `exit` causes
-  parser errors like `''. was unexpected at this time.''`.
-- All scripts that read configuration MUST load it from `project.env.bat` via
-  `call "%~dp0lib\common.bat"`. Reason: `call project.env` (without `.bat`) silently
-  does nothing because cmd only executes files with `.bat`/`.cmd` extensions.
-- Project-specific configuration (paths, MCU family, project name) lives in
-  `project.env.bat`. This file is **gitignored** in any project that uses these
-  scripts, because it may contain absolute paths and project secrets.
+### 2. 脚本架构
 
-### 3. Shell Tooling Quirks
+- 用 `goto :LABEL` + 末尾**单一** `exit /b`。**不要**在 `if () (...)` 块内用 `exit /b`。理由：chcp 65001 + 嵌套 `if` + `exit` 会触发解析器报错 `''. was unexpected at this time.''`。
+- 读配置的脚本**必须**通过 `call "%~dp0lib\common.bat"` 加载 `project.env.bat`。理由：`call project.env`（不带 `.bat`）静默什么也不做，因为 cmd 只执行 `.bat` / `.cmd` 扩展名的文件。
+- 项目级配置（路径、MCU 家族、项目名）放在 `project.env.bat`。这个文件在任何使用本脚本的项目里**都**被 `.gitignore` 掉，因为它可能含绝对路径和项目密钥。
 
-These are cmd / PowerShell quirks we hit during development. The fixes are baked
-into the scripts already -- don''t reintroduce the old patterns.
+### 3. shell 工具的怪癖
 
-- **Never** use `for %%F in (...)` with `%%~pF` (path-only expansion). It strips
-  the drive letter, breaking any `if` path comparisons. Use **explicit file lists**
-  with variables (see `update_scripts.bat` for the pattern).
-- **Never** use `fc /B ... >nul 2>&1` followed by `if errorlevel 1` inside a
-  `for (...)` block. The errorlevel doesn''t propagate reliably. Use a PowerShell
-  helper (`compare_hash.ps1`) and capture output via a temp file.
-- **Never** use `for /f "usebackq"` with `powershell` inside the backticks. The
-  sub-cmd shell does not inherit PATH and produces
-  `The system cannot find the file powershell.` errors. Use a plain
-  `powershell ... > tmp.txt` invocation and read the temp file with `set /p`.
-- **Never** use `wmic` to get timestamps. Win10 22H2+ deprecated it and it
-  intermittently returns empty strings. Use `powershell -Command "(Get-Date).ToString(''...'')"` instead.
-- **Never** use `Get-FileHash` directly in scripts. It''s missing in some
-  PowerShell 5.1 environments. Use the .NET
-  `[System.Security.Cryptography.SHA256]` class directly.
-- **Never** use `sub-routine :label` (`call :label`) inside a `for (...)` block.
-  cmd''s parser can''t find the label. Inline the logic instead.
+这些是开发过程中踩到的 cmd / PowerShell 怪点。修复已经写进脚本——别再退回老样子。
 
-### 4. Codex Integration
+- **永远不要**用 `for %%F in (...)` + `%%~pF`（仅路径展开）。它会剥掉盘符，断 `if` 路径比较。用**显式文件列表**配变量（见 `update_scripts.bat` 的写法）。
+- **永远不要**在 `for (...)` 块里用 `fc /B ... >nul 2>&1` 后跟 `if errorlevel 1`。errorlevel 不可靠传播。用 PowerShell helper（`compare_hash.ps1`）把结果写到临时文件。
+- **永远不要**在 `for /f "usebackq"` 的 backticks 里包 `powershell`。子 cmd shell 不继承 PATH，会报 `The system cannot find the file powershell.`。改用普通 `powershell ... > tmp.txt` 然后 `set /p` 读。
+- **永远不要**用 `wmic` 取时间戳。Win10 22H2+ 弃用了它，而且经常返回空。改用 `powershell -Command "(Get-Date).ToString('...')"`。
+- **永远不要**在脚本里直接用 `Get-FileHash`。某些 PowerShell 5.1 环境里它不存在。用 .NET 的 `[System.Security.Cryptography.SHA256]` 类直接算。
+- **永远不要**在 `for (...)` 块内用 `call :label`（子例程）。cmd 解析器找不到 label。改成 inline。
 
-- Codex CLI invocation MUST be `codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ...`
-  - `exec` -- non-interactive mode (interactive mode requires a TTY)
-  - `--skip-git-repo-check` -- allows running outside a git repo
-  - `-C` -- sets the working root (so the sandbox covers the full project)
-  - `-s workspace-write` -- lets Codex edit source files
-- Codex prompt for compile-fix must include hard constraints:
-  - "Do not modify startup_*.s / startup_*.c"
-  - "Do not modify *.icf / *.sct linker scripts"
-  - "Do not modify .ewp / .eww project files"
-  - "Change at most 1 file per cycle"
-  - "Do not commit"
-- Never use the top-level `codex` command in automation -- it needs a TTY.
+### 4. Codex 集成
 
-### 5. Safety Guarantees (must hold for any "modifies files" script)
+Codex CLI 调用必须是 `codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ...`
 
-- **Never** overwrite `project.env.bat` automatically (per-project config).
-- **Always** back up files before overwriting in `.scripts\backup\<timestamp>\`.
-- **Always** have a dry-run mode (default) and an `--apply` flag.
-- **Never** delete files that exist in the project but not in the template.
+- `exec` — 非交互模式（交互模式需要 TTY）
+- `--skip-git-repo-check` — 允许在 git 仓库外跑
+- `-C` — 设工作根（让 sandbox 覆盖整个项目）
+- `-s workspace-write` — 让 Codex 编辑源文件
 
+Codex 用于 compile-fix 的 prompt 必须包含硬约束：
 
-### 6. Dependency Packaging (self-contained script bundles)
+- "Do not modify startup_*.s / startup_*.c"
+- "Do not modify *.icf / *.sct linker scripts"
+- "Do not modify .ewp / .eww project files"
+- "Change at most 1 file per cycle"
+- "Do not commit"
 
-Every per-script `AGENTS.md` and every entry in `05_Documentation/operation_guides/`
-MUST declare an **explicit dependency manifest** so the script can be transplanted
-into a new project (or a new machine) by **copying the listed files alone**.
+**永远不要**在自动化里用顶层 `codex` 命令——它需要 TTY。
 
-A user who only wants to run **one** script should never have to clone the entire
-repository or reverse-engineer the call graph.
+### 5. 安全保证（任何"会改文件"的脚本必须遵守）
 
-**Required manifest fields** (must appear as a single Markdown table or bulleted
-list in every per-script `AGENTS.md`):
+- **永远不要**自动覆盖 `project.env.bat`（per-project 配置）。
+- **总是**在覆盖前备份到 `.scripts\backup\<timestamp>\`。
+- **总是**支持 dry-run 模式（默认），加 `--apply` 才真改。
+- **永远不要**删除项目里有、模板里没有的文件。
 
-| Field | Meaning |
+### 6. 依赖打包（自包含脚本 bundle）
+
+每个 per-script `AGENTS.md` 与 `05_Documentation/operation_guides/` 每个条目**必须**声明一份**显式依赖清单**，以便把脚本移植到新项目（或新机器）时只需复制列出的文件。
+
+一份**用户**只想要跑**一个**脚本时，**永远不应该**被迫克隆整个仓库或者反推调用图。
+
+**必填清单字段**（每个 per-script `AGENTS.md` 必须以单张表格或列表形式出现）：
+
+| 字段 | 含义 |
 |---|---|
-| Required files (in repo) | Every other repo file the script reads, calls, or `copy /Y`s -- given with its path relative to the repo root |
-| Required files (project-local) | Every file the script reads from the project it is deployed to (e.g. `.scripts\project.env.bat`) |
-| External tool dependencies | Non-repo binaries the script invokes (`iarbuild.exe`, `codex`, PowerShell version, etc.) |
-| Bundle root (when copying out) | The exact folder layout to reproduce when transplanting -- e.g. `.scripts\build.bat` + `.scripts\lib\common.bat` |
-| Copy-out checklist | The minimum steps to verify after copying (e.g. "run `build.bat build` once and confirm exit 0") |
+| 仓库内必填文件 | 脚本读 / 调 / `copy /Y` 的**每个**其它仓库文件，给出相对仓库根的路径 |
+| 项目本地必填文件 | 脚本从它部署到的项目里读的每个文件（例如 `.scripts\project.env.bat`） |
+| 外部工具依赖 | 脚本调用的非仓库二进制（`iarbuild.exe`、`codex`、PowerShell 版本等） |
+| Bundle 根（复制出时） | 移植时复现的精确目录布局——例如 `.scripts\build.bat` + `.scripts\lib\common.bat` |
+| 复制后清单 | 复制后验证的最小步骤（例如"跑一次 `build.bat build` 确认 exit 0"） |
 
-**Rules:**
+**规则：**
 
-- The dependency list MUST be derived from the actual script source (look at
-  every `call`, `powershell -File`, `copy`, `%FILE_*_SRC%` reference).
-  No hypothetical dependencies.
-- The "Bundle root" must reproduce the **on-disk layout** the script expects at
-  runtime, not the source-tree layout in this repo. Example: `weekly_report.bat`
-  lives in `weekly_report_bat/` in the repo, but when deployed its companion
-  `weekly_report.ps1` must sit in the **same** folder, not in `weekly_report_bat/`.
-- When a dependency is itself another script, its own dependency manifest MUST
-  also be satisfied (transitive closure). Document this with a "see also" line.
-- The per-script `AGENTS.md` MUST end with a section titled `## Transplant checklist`
-  listing 3-6 concrete verification commands.
-- The companion Chinese guide in `05_Documentation/operation_guides/` MUST
-  contain a section titled `## 依赖文件清单与移植` with the same table
-  translated to Chinese plus the verbatim `copy` / `xcopy` command that
-  produces the bundle.
+- 依赖列表**必须**从脚本源码派生（看 `call`、`powershell -File`、`copy`、`%FILE_*_SRC%` 引用）。不要猜。
+- "Bundle 根"要复现**磁盘布局**，不是仓库里的源树布局。例子：`weekly_report.bat` 在仓库里是 `weekly_report_bat/`，但部署时配套的 `weekly_report.ps1` 必须**同目录**，不是 `weekly_report_bat/`。
+- 当依赖是另一个脚本时，那个脚本自己的依赖清单**也**必须满足（传递闭包）。文档化一行 "see also"。
+- per-script `AGENTS.md` **必须**末尾带 `## Transplant checklist` 段，列 3-6 条具体验证命令。
+- 仓库根 `05_Documentation/operation_guides/` 里的中文指南**必须**含 `## 依赖文件清单与移植` 段，含同张表 + 字面 `copy` / `xcopy` 命令 + 移植后验证。
 
-**Update triggers** (when to revise the manifest):
+**更新触发**（何时该修订清单）：
 
-- Adding, renaming, or removing a file the script reads/calls.
-- Changing the deployment layout in `new_project.bat` or `update_scripts.bat`.
-- Adding a new external tool dependency (e.g. switching to a different compiler).
-- Adding a new companion script (`.bat` + `.ps1` pair).
+- 新增、改名、删除脚本读 / 调的文件
+- `new_project.bat` 或 `update_scripts.bat` 里的部署布局变了
+- 增加了新的外部工具依赖（例如换编译器）
+- 加了新的配套脚本（`.bat` + `.ps1` 对）
 
-The manifest is the **source of truth** for "what must travel with this
-script." If `new_project.bat` or `update_scripts.bat` does not copy a file
-the manifest lists, that is a **bug** in those scripts.
-## Per-script AGENTS.md convention
+清单是"这个脚本出去时要带什么"的**唯一真相**。如果 `new_project.bat` 或 `update_scripts.bat` 没复制清单里列的文件，那就是这些脚本的 **bug**。
 
-Each script directory MUST contain its own `AGENTS.md` with:
-1. **What it does** -- 1-2 sentence summary
-2. **How to call it** -- exact command syntax, with examples
-3. **Inputs / outputs** -- what files it reads/writes
-4. **Dependencies** -- which other scripts/helpers it calls
-5. **Known issues** -- what doesn''t work yet, and workarounds
-6. **Future work** -- what''s planned but not done
+## Per-script AGENTS.md 约定
 
-The root `AGENTS.md` (this file) is the rulebook. Per-script `AGENTS.md` is the
-manual page. Read both.
+每个脚本目录必须有自己的 `AGENTS.md`，包含：
+1. **What it does** — 1-2 句话总结
+2. **How to call it** — 精确命令语法，加例子
+3. **Inputs / outputs** — 脚本读 / 写哪些文件
+4. **Dependencies** — 它调哪些其它脚本 / helper
+5. **Known issues** — 哪些还没工作，绕路是什么
+6. **Future work** — 计划了但还没做的
 
-## How to add a new script (summary)
+根 `AGENTS.md`（本文件）是规则册。Per-script `AGENTS.md` 是操作手册。两份都要读。
 
-For full details, see [`_REPOSITORY_STRUCTURE.md`](_REPOSITORY_STRUCTURE.md).
+## 如何新增脚本（总结）
 
-1. **Plan it**: open an issue in GitHub, or add an entry to `_tracking/TODO.md`
-2. **Decide category**: which top-level folder does it belong in? (See table above.)
-3. **Write the script** following all the rules in this file
-4. **Add `AGENTS.md`** in the script''s directory following the convention above
-5. **Add a row** to `_tracking/CHANGELOG.md` (dated)
-6. **If it changes the bootstrap** (new file copied by `new_project.bat`):
-   - Update `02_Template_Management/new_project_bat/new_project.bat`
-   - Update `02_Template_Management/update_scripts_bat/update_scripts.bat` to
-     add the new file to the explicit sync list
-7. **Commit + push** to the remote
+完整细节见 [`_REPOSITORY_STRUCTURE.md`](_REPOSITORY_STRUCTURE.md)。要点：
+
+1. **规划**：开 issue 或在 `_tracking/TODO.md` 加一条
+2. **选分类**：顶层目录怎么选（看上表）
+3. **写脚本**：按本文件的所有规则
+4. **加 `AGENTS.md`**：在脚本目录里，按上面的 6 段约定
+5. **加一行**到 `_tracking/CHANGELOG.md`（带日期）
+6. **如果改了 bootstrap**（新文件被 `new_project.bat` 拷贝）：
+   - 改 `02_Template_Management/new_project_bat/new_project.bat`
+   - 改 `02_Template_Management/update_scripts_bat/update_scripts.bat`，把新文件加进显式同步清单
+7. **Commit + push** 到远端
 
 ## Git workflow
 
@@ -191,29 +153,35 @@ git commit -m "Add <script_name>: <one-line summary>"
 git push origin main
 ```
 
-Before committing, ALWAYS:
-- Run a smoke test if the change touches any per-project script
-- Check `git diff` to verify only intended files changed
-- Update `_tracking/CHANGELOG.md`
+提交前**总是**：
+
+- 跑 smoke test（如果改动涉及 per-project 脚本）
+- 看 `git diff` 确认只改了预期文件
+- 更新 `_tracking/CHANGELOG.md`
+
+## codex 自驱工作流禁止条款（硬约束）
+
+当 codex 在用户的一次会话中按 `codex_prompt_library.md` §12 五步 SOP 自主完成"改代码 → 编译 → 烧录 → 验证 → 报告"时，仅以下两条是硬约束（其它都是经验，不进入硬约束）。
+
+- 跑完**必须**把摘要追加到 `<PROJECT_ROOT>\.scripts\reports\daily\YYYY-MM-DD.md`（通过 `daily_report.bat --append` 或同等手段）；**不要** commit。
+- 自驱流程**不动** `06_Project_Examples/`——那是 `new_project.bat` 给人照抄 env 字段的本地模板，不是 codex 调研源。
 
 ## Pointers
 
-- **`_REPOSITORY_STRUCTURE.md`** -- how the repo is organized, how to add new scripts
-- **`README.md`** -- user-facing quick start
-- **`MANIFEST.md`** -- file index
-- **`05_Documentation/05_Documentation_AGENTS.md`** -- docs folder overview
-- **`05_Documentation/README_md/README.md`** -- the canonical README for the template
-- **`05_Documentation/AGENTS_md/AGENTS.md`** -- the per-project AGENTS.md template
-- **`05_Documentation/codex_prompt_library/codex_prompt_library.md`** -- all Codex
-  prompts we use
-- **`05_Documentation/fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md`** -- checklist
-  for filling in `project.env.bat` and `AGENTS.md` placeholders
-- **`_tracking/TODO.md`** -- pending tasks
-- **`_tracking/IMPROVEMENTS.md`** -- future enhancements
-- **`_tracking/CHANGELOG.md`** -- change history
-- **`_tracking/PITFALLS.md`** -- mandatory lessons learned before script changes
+- **`_REPOSITORY_STRUCTURE.md`** —— 仓库如何组织、如何新增脚本
+- **`README.md`** —— 用户面向的快速上手
+- **`MANIFEST.md`** —— 文件索引
+- **`05_Documentation/AGENTS.md`** —— 文档目录总览
+- **`05_Documentation/README_md/README.md`** —— 模板的正式 README
+- **`05_Documentation/AGENTS_md/AGENTS.md`** —— per-project `AGENTS.md` 模板
+- **`05_Documentation/codex_prompt_library/codex_prompt_library.md`** —— 我们用到的所有 Codex 提示词
+- **`05_Documentation/fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md`** —— 填 `project.env.bat` 和 `AGENTS.md` 占位符的清单
+- **`_tracking/TODO.md`** —— 待办任务
+- **`_tracking/IMPROVEMENTS.md`** —— 后续增强
+- **`_tracking/CHANGELOG.md`** —— 变更历史
+- **`_tracking/PITFALLS.md`** —— 改脚本前必读
 
 ---
 
-**Last updated**: 2026-07-14
-**Maintainer**: see git log
+**最后更新**：2026-10-15
+**维护者**：见 git log

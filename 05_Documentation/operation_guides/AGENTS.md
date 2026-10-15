@@ -1,36 +1,25 @@
-﻿# AGENTS.md -- Operation Guides
+﻿# AGENTS.md — 操作手册目录
 
-## Purpose
+## 用途
 
-This directory contains user-facing Chinese operating procedures for every
-script in the automation suite.
+本目录放着每个脚本对应的中文操作流程，是用户面向的入口。
 
-## Rules
+## 规约
 
-- Commands, paths, flags, environment variables, and console output stay in English.
-- Each user-facing script guide must include purpose, prerequisites, syntax,
-  steps, parameters, outputs, success criteria, common failures, and rollback.
-- Companion `.ps1` files and shared helpers are documented as internal
-  dependencies; users should normally run the `.bat` entry point.
-- Verify commands against the current script before updating a guide.
-- When script behavior changes, update its guide and `_tracking/CHANGELOG.md`
-  in the same commit.
+- 命令、路径、参数、环境变量、终端输出**保持英文**（混进中文会因代码页错位）
+- 每个用户面向的脚本手册必须包含：用途、前置条件、语法、步骤、参数、输出、成功标志、常见失败、回滚
+- 配套的 `.ps1` 与共用 helper 写为内部依赖；用户应**通过 `.bat` 入口**调用
+- 更新手册前**对照当前脚本**验证命令
+- 脚本行为变了 → 同一 commit 里更新手册 + `_tracking/CHANGELOG.md`
 
-## Dependency manifest rule
+## 依赖清单规约
 
-Each user-facing guide in this directory **must** contain a section titled
-`## 依赖文件清单与移植`. It must list:
+本目录下**每个用户面向的指南**必须包含一段 `## 依赖文件清单与移植`，列出：
 
-- Every repo source file the script reads/calls, with both the repo path and
-  the deployed runtime path.
-- Every project-local file the script consumes (e.g. `project.env.bat`,
-  generated daily reports).
-- Every external tool the script invokes (IAR, PowerShell, Codex CLI).
-- A `依赖文件清单与移植` block with the verbatim `copy` / `xcopy` / PowerShell
-  `Copy-Item` commands that produce the bundle on a new machine.
-- A `移植后验证` block with 3-6 concrete commands that confirm the bundle
-  works.
+- 仓库里**每个**被脚本读 / 调的源文件，标仓库路径 + 部署时的运行时路径
+- 脚本**消费的**每个项目本地文件（如 `project.env.bat`、日报生成的目录）
+- 脚本**调用的**每个外部工具（IAR、PowerShell、Codex CLI）
+- `依赖文件清单与移植` 段写明字面 `copy` / `xcopy` / PowerShell `Copy-Item` 命令，能在新机器上复现这个包
+- `移植后验证` 段写 3-6 条具体命令，验证包能工作
 
-The rule is defined in the root `AGENTS.md` section
-`### 6. Dependency Packaging (self-contained script bundles)`. When that rule
-changes, audit every guide here.
+规则定义在根 `AGENTS.md` 的 `### 6. Dependency Packaging (self-contained script bundles)` 段。规则变的时候同步审一遍所有指南。

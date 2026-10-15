@@ -1,84 +1,84 @@
-# AGENTS.md -- build.bat
+﻿# AGENTS.md — build.bat
 
-## What it does
+## 用途
 
-Wraps `iarbuild` to compile an IAR project. Captures stdout+stderr to a
-timestamped log file under `build_logs/`. Returns IAR's exit code.
+包装 `iarbuild` 来编译 IAR 工程。把 stdout+stderr 重定向到 `build_logs/` 下带时间戳的日志文件。返回 IAR 的退出码。
 
-## Build + Flash chain
+## Build + Flash 链
 
-`build.bat flash` is a thin orchestration over `build.bat build` and the sibling `flash.bat` script:
+`build.bat flash` 是对 `build.bat build` 与兄弟脚本 `flash.bat` 的薄封装：
 
-1. run `build.bat build` (exit code stored in `%RC%`);
-2. if `%RC% == 0`, call `%~dp0flash.bat` and overwrite `%RC%` with its exit code;
-3. end with a single `endlocal & exit /b %RC%` -- whichever step last set it wins.
+1. 跑 `build.bat build`（退出码存在 `%RC%` 里）；
+2. 如果 `%RC% == 0`，调 `%~dp0flash.bat`，把 `%RC%` 覆盖成它的退出码；
+3. 末尾统一 `endlocal & exit /b %RC%`——哪个步骤最后设置 `%RC%`，谁就是最终退出码。
 
-This is the recommended entry point for projects that already have a configured `.scripts\flash.bat`. The chain never invokes `flash.bat` unless `build` succeeds; see [flash.bat AGENTS.md](../flash_bat/AGENTS.md) and [operation_guides/11-flash.md](../../05_Documentation/operation_guides/11-flash.md) for the full flash flow.
+这是已经配好 `.scripts\flash.bat` 的项目的推荐入口。链式行为：**只有 build 成功才会调 flash**。完整烧录流程见 [flash.bat AGENTS.md](../flash_bat/AGENTS.md) 和 [operation_guides/11-flash.md](../../05_Documentation/operation_guides/11-flash.md)。
 
-## How to call it
+## 调用方式
 
-From any project that has `.scripts\build.bat`:
+项目里已经放了 `.scripts\build.bat` 后：
 
 ```bat
-.scripts\build.bat                  REM build with default mode (FLASH/Debug config)
-.scripts\build.bat build            REM explicit build
-.scripts\build.bat clean            REM clean intermediate files
+.scripts\build.bat                  REM 默认 build（按 IAR 配置里的 FLASH/Debug）
+.scripts\build.bat build            REM 显式 build
+.scripts\build.bat clean            REM 清中间文件
 .scripts\build.bat rebuild          REM clean + build
-.scripts\build.bat make             REM incremental make
+.scripts\build.bat make             REM 增量 make
 ```
 
-## Inputs
+## 输入
 
-Reads `.scripts\project.env.bat` for:
-- `IAR_BIN` -- full path to iarbuild.exe
-- `IAR_PROJECT_SUBPATH` -- folder containing `.ewp`
-- `IAR_PROJECT_FILE` -- `.ewp` filename
-- `IAR_CONFIG` -- build configuration name (case-sensitive)
-- `LOG_DIR` -- where to write logs (default: `build_logs`)
+从 `.scripts\project.env.bat` 读：
 
-## Outputs
+- `IAR_BIN` — `iarbuild.exe` 的完整路径
+- `IAR_PROJECT_SUBPATH` — 放 `.ewp` 的目录
+- `IAR_PROJECT_FILE` — `.ewp` 文件名
+- `IAR_CONFIG` — build configuration 名（大小写敏感）
+- `LOG_DIR` — 写日志的目录（默认 `build_logs`）
 
-- `build_logs/<MODE>_<TIMESTAMP>.log` -- full IAR output
-- exit code = IAR's exit code (0 = success, non-zero = failure)
+## 输出
 
-## Dependencies
+- `build_logs/<MODE>_<TIMESTAMP>.log` — 完整 IAR 输出
+- 退出码 = IAR 退出码（0 = 成功，非 0 = 失败）
 
-- `.scripts\project.env.bat` (config)
-- `.scripts\lib\common.bat` (loads env, normalizes paths)
-- IAR command-line build utility (`iarbuild.exe`)
-- PowerShell (for timestamp)
+## 依赖
 
-## Known issues
+- `.scripts\project.env.bat`（配置）
+- `.scripts\lib\common.bat`（加载 env，规范化路径）
+- IAR 命令行 build 工具（`iarbuild.exe`）
+- PowerShell（用来生成时间戳）
 
-- **IAR 9.x does not support `--log` flag** -- we use stdout/stderr redirect instead.
-- **wmic is deprecated on Win10 22H2+** -- timestamp uses PowerShell `(Get-Date)`.
-- Long paths (>260 chars) can fail on Win10 1709 and earlier.
+## 已知问题
 
-## Future work
+- **IAR 9.x 不支持 `--log` flag** — 我们用 stdout/stderr 重定向代替。
+- **wmic 在 Win10 22H2+ 已弃用** — 时间戳改用 PowerShell `(Get-Date)`。
+- Win10 1709 及更早版本，长路径（>260 字符）会失败。
 
-- Add GCC ARM toolchain support (replace `iarbuild` invocation, keep env pattern).
-- Add a `--quiet` flag to suppress the script banner.
-- Add colored output (green=OK, red=FAIL) via ANSI escape codes.
-## Dependency manifest (transplant this script by copying)
+## 后续工作
 
-To use `build.bat` in a new project, reproduce this on-disk layout and copy the
-files below. After copying, run the **Transplant checklist** at the bottom.
+- 加 GCC ARM 工具链支持（替换 `iarbuild` 调用，env 模式保留）
+- 加 `--quiet` 标志，关掉脚本 banner
+- 加 ANSI 颜色输出（绿色 OK、红色 FAIL）
 
-| Slot | Source in this repo | Runtime path in target project |
+## 依赖清单（复制此脚本时一起搬）
+
+要在新项目里用 `build.bat`，复现下面这个 on-disk layout 并拷贝列出的文件。拷完跑一遍末尾的 `移植后验证` 段。
+
+| 槽位 | 仓库内源 | 目标项目中的运行时路径 |
 |---|---|---|
-| Entry script | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat` |
-| Env loader (REQUIRED) | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
-| Project config (per-project, gitignored) | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` (template only) | `<PROJECT_ROOT>\.scripts\project.env.bat` |
+| 入口脚本 | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat` |
+| env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 项目配置（per-project，gitignored） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`（仅模板） | `<PROJECT_ROOT>\.scripts\project.env.bat` |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| `iarbuild.exe` | Path set in `IAR_BIN` of `project.env.bat` | Compile the IAR project |
-| PowerShell | `powershell.exe` 5.1+ on Windows (default) | ASCII timestamp generation |
-| `cmd.exe` | Windows default | Script host |
+| `iarbuild.exe` | 路径在 `project.env.bat` 的 `IAR_BIN` 里 | 编译 IAR 工程 |
+| PowerShell | `powershell.exe` 5.1+ on Windows（默认） | ASCII 时间戳生成 |
+| `cmd.exe` | Windows 默认 | 脚本宿主 |
 
-**Transplant command (cmd, run from the new project root)**
+**移植命令（cmd，在新项目根跑）**
 
 ```bat
 mkdir .scripts\lib 2>nul
@@ -87,19 +87,18 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Li
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat" .scripts\project.env.bat
 ```
 
-Then edit `.scripts\project.env.bat` to fill in `IAR_BIN`, `IAR_PROJECT_SUBPATH`,
-`IAR_PROJECT_FILE`, `IAR_CONFIG`, `PROJECT_NAME`, `MCU_FAMILY`.
+然后编辑 `.scripts\project.env.bat`，填 `IAR_BIN` / `IAR_PROJECT_SUBPATH` / `IAR_PROJECT_FILE` / `IAR_CONFIG` / `PROJECT_NAME` / `MCU_FAMILY`。
 
-## Transplant checklist
+## 移植后验证
 
 ```bat
-test -f .scripts\build.bat          REM entry script exists
-test -f .scripts\lib\common.bat     REM helper exists
-test -f .scripts\project.env.bat    REM config exists
-type .scripts\project.env.bat       REM confirm IAR_BIN points to a real iarbuild.exe
-.scripts\build.bat build            REM exit code MUST be 0
-.scripts\build.bat clean            REM exit code MUST be 0
-dir .scripts\build_logs             REM log dir was created
+test -f .scripts\build.bat          REM 入口脚本存在
+test -f .scripts\lib\common.bat     REM helper 存在
+test -f .scripts\project.env.bat    REM 配置存在
+type .scripts\project.env.bat       REM 确认 IAR_BIN 指向真实的 iarbuild.exe
+.scripts\build.bat build            REM 退出码必须为 0
+.scripts\build.bat clean            REM 退出码必须为 0
+dir .scripts\build_logs             REM 日志目录已创建
 ```
 
-See also: `fix_build.bat` (calls this script), `common.bat` (helper loaded by this script).
+见 `fix_build.bat`（会调本脚本）、`common.bat`（被本脚本加载的 helper）。

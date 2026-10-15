@@ -1,176 +1,79 @@
-# AGENTS.md -- Embedded Project Codex Collaboration Rules
+﻿# AGENTS.md — 嵌入式项目 Codex 协作规则
 
-> This file is auto-loaded by Codex CLI / Codex Desktop when working in this repo.
-> All team members must follow these rules.
+> 本文件由 Codex CLI / Codex Desktop 在本项目里工作时自动加载，所有组员必须遵守。
 
 ---
 
-## 1. Project Background
+## 1. 项目背景
 
-- **Project type**: [FILL: e.g. Automotive BCM controller, production gen 3]
-- **MCU platform**: [FILL: e.g. STM32F407 / NXP RT1064 / YTM32B1MD1]
-- **Compiler**: IAR Embedded Workbench for ARM
-- **Build tool**: `.scripts/build.bat` (wraps iarbuild, logs to build_logs/)
-- **Coding standard**: [FILL: e.g. C99 / MISRA-C 2012]
-- **Flasher**: [FILL: J-Link / I-Jet / OpenOCD]
-- **IAR Build Configuration**: [FILL: e.g. FLASH / Debug / Release]
+- **项目类型**: [FILL: 例如 车载 BCM 控制器，量产第 3 代]
+- **MCU 平台**: [FILL: 例如 STM32F407 / NXP RT1064 / YTM32B1MD1]
+- **编译器**: IAR Embedded Workbench for ARM
+- **构建工具**: `.scripts/build.bat`（包装 `iarbuild`，日志写到 `build_logs/`）
+- **代码标准**: [FILL: 例如 C99 / MISRA-C 2012]
+- **烧录工具**: [FILL: J-Link / I-Jet / OpenOCD]
+- **IAR Build Configuration**: [FILL: 例如 FLASH / Debug / Release]
 
-## 2. Directory Structure
+## 2. 目录结构
 
 ```
 project_root/
-|-- APP/ or app/            # Application layer
-|-- BSP/ or board/          # Board support package
-|-- DRV/ or platform/       # Drivers
-|-- MIDDLEWARE/             # Third-party / vendor middleware
-|-- INC/ or include/        # Public headers
-|-- EWARM/ or iar/          # IAR project files (*.ewp, *.eww)
-|-- .scripts/               # Build, flash, test scripts
-|-- build_logs/             # Build logs (gitignored)
-`-- docs/                   # Design docs
+|-- APP/ 或 app/            # 应用层
+|-- BSP/ 或 board/          # 板级支持包
+|-- DRV/ 或 platform/       # 驱动
+|-- MIDDLEWARE/             # 第三方 / 厂商中间件
+|-- INC/ 或 include/        # 公共头文件
+|-- EWARM/ 或 iar/          # IAR 工程文件 (*.ewp, *.eww)
+|-- .scripts/               # 构建、烧录、测试脚本
+|-- build_logs/             # 编译日志（gitignore）
+`-- docs/                   # 设计文档
 ```
 
-**Module ownership rules:**
-- Modifying BSP/board code --> MUST run .scripts/build.bat + hardware smoke test
-- Modifying startup file / vector table / linker script --> MUST be reviewed by senior engineer
+**模块归属规则：**
 
-## 3. Code Style
+- 改 `BSP/` 或 `board/` 下的代码 —— **必须**先跑 `.scripts/build.bat` + 硬件冒烟测试
+- 改启动文件 / 中断向量表 / 链接脚本 —— **必须**有 senior 工程师 review
 
-### Naming
+## 3. 代码风格
 
-| Type       | Rule                         | Example                |
-|------------|------------------------------|------------------------|
-| Function   | lowerCamelCase, module prefix| `flexcan_init()`       |
-| Variable   | lowerCamelCase               | `rx_buffer_len`        |
-| Macro      | UPPER_SNAKE_CASE             | `MAX_RX_SIZE`          |
-| Typedef    | `module_name_t`              | `flexcan_handle_t`     |
-| File name  | lower_snake_case             | `flexcan_driver.c`     |
+### 命名
 
-### Format
+| 类型       | 规则                         | 例子                |
+|------------|------------------------------|---------------------|
+| 函数       | lowerCamelCase，模块前缀     | `flexcan_init()`    |
+| 变量       | lowerCamelCase               | `rx_buffer_len`     |
+| 宏         | UPPER_SNAKE_CASE             | `MAX_RX_SIZE`       |
+| 类型定义   | `module_name_t`              | `flexcan_handle_t`  |
+| 文件名     | lower_snake_case             | `flexcan_driver.c`  |
 
-- 4-space indent, no tabs
-- Line width <= 100 chars
-- Allman braces (left brace on its own line)
-- Doxygen comments in headers
+### 格式
 
-## 4. Compiler Constraints
+- 4 空格缩进，不用 Tab
+- 行宽 ≤ 100 字符
+- Allman 大括号（左括号独占一行）
+- 头文件里写 Doxygen 注释
 
-### Required defined symbols (Defined Symbols)
+## 4. 编译器约束
 
-[FILL: copy from IAR Project --> Options --> C/C++ Compiler --> Preprocessor]
+### 必须定义的宏（Defined Symbols）
+
+[FILL: 从 IAR 工程 → Options → C/C++ Compiler → Preprocessor 拷过来]
 ```
-[FILL: e.g. STM32F407xx / USE_HAL_DRIVER / __FPU_PRESENT=1]
-```
-
-### Include paths
-
-[FILL: copy from IAR Project --> Options --> C/C++ Compiler --> Preprocessor --> Additional include directories]
-```
-[FILL: e.g. $PROJ_DIR$\..\Inc]
+[FILL: 例如 STM32F407xx / USE_HAL_DRIVER / __FPU_PRESENT=1]
 ```
 
-### Common warning handling
+### 包含路径
 
-| Warning  | Action                                |
-|----------|---------------------------------------|
-| `Pe177`  | Fix unused variable, do NOT pragma-out|
-| `Pe167`  | Add declaration or include            |
-| `Pe546`  | Verify if struct really needs packed  |
-| `Pe144`  | Use explicit type for pointer compare |
-
-**Forbidden**: `#pragma warning(disable:xxx)` blanket suppression.
-
-## 5. Codex Collaboration Rules
-
-### 5.1 Before asking Codex to change code, define:
-
-1. Target feature or bug fix
-2. Affected modules and files
-3. Acceptance criteria (compile pass? unit test? hardware test?)
-4. Whether hardware-related code is involved (yes --> human review required)
-
-### 5.2 Compile error handling flow
-
+[FILL: 从 IAR 工程 → Options → C/C++ Compiler → Preprocessor → Additional include directories 拷过来]
 ```
-[Local IAR build fails]
-       |
-       v
-[Run .scripts\build.bat build  -->  build_logs\build_*.log]
-       |
-       v
-[Tell Codex:]
-"Run .scripts/build.bat, fix errors in build_logs/latest.log until build passes.
- Show git diff when done. Do not touch startup_*.s and *.icf."
-       |
-       v
-[Or use the auto-loop:]
-.\.scripts\fix_build.bat 5
-       |
-       v
-[Developer runs .scripts\build.bat build locally to double-check]
+[FILL: 例如 $PROJ_DIR$\..\Inc]
 ```
 
-**Forbidden:**
-- Asking Codex to directly modify startup files / vector table / linker scripts
-- Asking Codex to change more than 5 files in one session
-- Letting Codex auto-commit
-- Bypassing .scripts/build.bat to call iarbuild directly (loses logs)
+### 常见 warning 处理
 
-### 5.3 Debug log analysis flow
-
-When sharing logs with Codex, **MUST** include:
-
-```
-[Project]: [FILL project name]
-[MCU]: [FILL e.g. STM32F407 @ 168MHz]
-[Log type]: UART / J-Link RTT / Logic analyzer
-[Expected behavior]: xxx
-[Actual behavior]: xxx
-[Tried so far]: xxx
-[Related code]: path/to/file.c
-```
-
-### 5.4 Code review collaboration
-
-Before opening a PR, run Codex pre-review:
-
-```
-Review current git diff per AGENTS.md rules. Focus on:
-1. Naming convention compliance
-2. Unused variables / functions
-3. Error handling completeness (return checks, NULL checks)
-4. Thread safety (FreeRTOS multi-task)
-5. Hardware magic numbers (clock division, delay params)
-Output: file-grouped [Critical/Warning/Suggestion] list
-```
-
-**Developer responsibility**: After Codex pre-review passes, MUST manually review hardware-related code.
-
-## 6. Hardware Safety Red Lines
-
-Codex can only SUGGEST, not directly modify:
-
-- [ ] Startup file `startup_*.s` / `startup_*.c`
-- [ ] Interrupt vector table
-- [ ] Clock initialization (PLL)
-- [ ] Watchdog-related code
-- [ ] Flash write operations (bootloader)
-- [ ] Power management / low-power transitions
-- [ ] Bootloader main flow
-
-## 7. Prohibited Actions
-
-- Codex MUST NOT directly push to main branch
-- CI MUST NOT auto-merge Codex-generated PRs
-- Production keys, flashing passwords, customer IP MUST NOT be in code or logs
-- Codex MUST NOT do large-scale refactors without an isolated branch
-- Customer data in debugger/emulator logs MUST NOT be sent out
-
-## 8. Common Codex Prompts
-
-See `docs/codex_prompt_library.md` (recommended to copy from template).
-
----
-
-**Maintainer**: [FILL name + email]
-**Last updated**: [FILL date YYYY-MM-DD]
+| Warning  | 处理方式                                    |
+|----------|---------------------------------------------|
+| `Pe177`  | 修未使用变量，**不要**用 pragma 屏蔽        |
+| `Pe167`  | 补声明或补头文件                            |
+| `Pe546`  | 确认结构体是否真的需要 packed               |
+| `Pe144`  | 指针比较时显式写类型                        |

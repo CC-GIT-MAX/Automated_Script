@@ -1,17 +1,17 @@
-# AGENTS.md -- 07_Tracking
+﻿# AGENTS.md — 07_Tracking
 
-This folder tracks the **state of the automation system**: pending work,
-future ideas, and historical changes.
+这个目录跟踪**自动化系统的状态**：待办、未来想法、历史变更。
 
-## Files
+## 文件
 
-- `TODO.md` -- tasks that need to be done (priority-ordered)
-- `IMPROVEMENTS.md` -- ideas for future enhancements (not committed)
-- `CHANGELOG.md` -- dated log of every change to this repository
+- `TODO.md` — 待办任务（按优先级排序）
+- `IMPROVEMENTS.md` — 后续想法（未承诺）
+- `CHANGELOG.md` — 仓库每次变更的按日期日志
+- `PITFALLS.md` — 踩过的坑，改脚本前必读
 
-## Conventions
+## 约定
 
-- When you START a task, add a `[WIP]` tag next to it in TODO.md
-- When you FINISH a task, remove it from TODO.md and add a row to CHANGELOG.md
-- IDEAS go in IMPROVEMENTS.md until they''re committed to a release plan
-- CHANGELOG.md uses the format: `## YYYY-MM-DD -- <summary>` followed by bullets
+- 开始任务时在 `TODO.md` 那行加 `[WIP]`
+- 完成任务时从 `TODO.md` 删掉，加到 `CHANGELOG.md`
+- 想法在 `IMPROVEMENTS.md`，直到它被某个具体计划认领才挪到 `TODO.md`
+- `CHANGELOG.md` 用 `## YYYY-MM-DD -- <一句话摘要>` 起头，后面是 bullet

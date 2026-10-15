@@ -1,68 +1,61 @@
-# AGENTS.md -- monthly_report.bat
+﻿# AGENTS.md — monthly_report.bat
 
-## What it does
+## 用途
 
-Thin batch wrapper that invokes the companion `monthly_report.ps1` PowerShell
-script. Synthesizes a **monthly** management report by feeding both the daily
-and weekly reports in a date range to Codex CLI. Falls back to a manual
-template if Codex is unavailable or fails.
+薄批处理包装，调配套的 `monthly_report.ps1` PowerShell 脚本。把日期范围内的日报 + 周报喂给 Codex CLI，合成一份**月**管理报告。Codex 不可用或失败时回退到手动模板。
 
-## How to call it
+## 调用方式
 
 ```bat
-.scripts\monthly_report                          REM this month
-.scripts\monthly_report 2026-07                  explicit month (YYYY-MM)
-.scripts\monthly_report --from 2026-07-01 --to 2026-07-31   explicit range
-.scripts\monthly_report --no-codex               skip Codex, manual template only
+.scripts\monthly_report                          REM 本月
+.scripts\monthly_report 2026-07                  显式月份（YYYY-MM）
+.scripts\monthly_report --from 2026-07-01 --to 2026-07-31   显式范围
+.scripts\monthly_report --no-codex               跳过 Codex，只用手动模板
 ```
 
-When given `2026-07`, the script auto-computes `--from 2026-07-01` and
-`--to 2026-07-31` (handles 28/29/30/31-day months correctly via
-PowerShell `AddMonths(1).AddDays(-1)`).
+传 `2026-07` 时脚本自动算 `--from 2026-07-01` 和 `--to 2026-07-31`（通过 PowerShell `AddMonths(1).AddDays(-1)` 正确处理 28/29/30/31 天的月）。
 
-## Files in this directory
+## 这个目录里的文件
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `monthly_report.bat` | Batch wrapper (you call this) |
-| `monthly_report.ps1` | PowerShell script (does the real work) |
-| `AGENTS.md` | This file |
+| `monthly_report.bat` | 批处理包装（你调它） |
+| `monthly_report.ps1` | PowerShell 脚本（干活的） |
+| `AGENTS.md` | 本文件 |
 
-## Why a PowerShell companion?
+## 为什么要 PowerShell 配套？
 
-Same reason as `weekly_report.bat`: the pure-batch version had serious
-parser issues (nested `if / for / goto` inside `>` redirect blocks).
-PowerShell is more reliable for this kind of work.
+和 `weekly_report.bat` 同样的原因：纯批处理版遇到严重的解析器问题（嵌套 `if / for / goto` 在 `>` 重定向块里）。PowerShell 对这种工作更可靠。
 
-## Exit codes
+## 退出码
 
-| Code | Meaning |
+| 码 | 含义 |
 |---|---|
-| 0 | success |
-| 3 | invalid date argument |
-| 99 | common.bat loader failed |
-| other | error from PowerShell |
+| 0 | 成功 |
+| 3 | 日期参数无效 |
+| 99 | common.bat loader 失败 |
+| 其它 | PowerShell 报错 |
 
-## Inputs
+## 输入
 
-- `.scripts\project.env.bat` (via `lib\common.bat`)
-- `.scripts\reports\daily\*.md` (mandatory for content)
-- `.scripts\reports\weekly\*.md` (optional, included if available)
-- `YYYY-MM` argument, or `--from` / `--to`
+- `.scripts\project.env.bat`（通过 `lib\common.bat`）
+- `.scripts\reports\daily\*.md`（必须有）
+- `.scripts\reports\weekly\*.md`（可选，存在则包含）
+- `YYYY-MM` 参数 或 `--from` / `--to`
 
-## Outputs
+## 输出
 
 - `.scripts\reports\monthly\monthly_YYYY-MM.md`
 
-## Data flow
+## 数据流
 
 ```
 daily/*.md  --+                              +-- output.md (header + body)
               |                              |
-weekly/*.md --+--> monthly_report.ps1 --(codex or manual template)--> +-- ## Source: (raw entries appended)
+weekly/*.md --+--> monthly_report.ps1 --(codex 或手动模板)--> +-- ## Source: (源条目 append)
 ```
 
-## How Codex is called
+## Codex 调用方式
 
 ```
 codex exec --skip-git-repo-check -C <PROJECT_ROOT> -s workspace-write ^
@@ -71,60 +64,49 @@ codex exec --skip-git-repo-check -C <PROJECT_ROOT> -s workspace-write ^
    Write ONLY the synthesized report to stdout..."
 ```
 
-The expected headings are: `Executive Summary`, `Major Accomplishments`,
-`In-Progress Initiatives`, `Blockers and Risks`, `Statistics`,
-`Trends and Observations`, `Plan for Next Month`.
+期望的分节标题是：`Executive Summary`、`Major Accomplishments`、`In-Progress Initiatives`、`Blockers and Risks`、`Statistics`、`Trends and Observations`、`Plan for Next Month`。
 
-## Fallback behavior
+## 回退行为
 
-Same as `weekly_report.bat`: if Codex is unavailable, returns non-zero, or
-produces no output, the script writes a manual template with placeholders.
-The report is still usable -- just not synthesized.
+和 `weekly_report.bat` 一样：Codex 不可用 / 返回非零 / 没产出时，脚本写手动模板带占位符。报告还能用——只是没合成。
 
-## Known issues
+## 已知问题
 
-- If neither daily nor weekly reports exist in the range, the manual
-  template is generated but is empty. The script does NOT abort.
-- The `## Source: Weekly Reports` section may contain entries that overlap
-  with the daily entries (since weekly reports include daily content).
-  Edit the file to trim before sharing.
-- Monthly range is determined by the **server's local timezone**, not the
-  project's timezone. If you travel across time zones, pass `--from` /
-  `--to` explicitly.
+- 如果范围内 daily 和 weekly 都不存在，手动模板生成但为空。脚本**不**中止。
+- `## Source: Weekly Reports` 段可能和 daily 内容重叠（因为周报已含 daily）。分享前修一下。
+- 月份范围按**服务器本地时区**，不是项目的时区。跨时区时传 `--from` / `--to`。
 
-## Editing the .ps1
+## 编辑 `.ps1`
 
-If you need to change the prompt, the section headings, or the
-synthesis behavior, edit `monthly_report.ps1`. The batch wrapper does
-not need to change.
+要改 prompt、分节标题或合成行为，编辑 `monthly_report.ps1`。批处理包装不用动。
 
-## Future work
+## 后续工作
 
-- Auto-generate trend charts from the Statistics section
-- Add `--no-source` flag to skip the raw-entry append for cleaner sharing
-- Add a project-comparison mode that generates a multi-project monthly roll-up
-## Dependency manifest (transplant this script by copying)
+- 从月报统计自动画趋势图
+- 加 `--no-source` 标志，跳过源条目 append 让分享更干净
+- 加项目对比模式，跨项目生成月报汇总
 
-`monthly_report.bat` is a thin wrapper; the real work is done by the companion
-`monthly_report.ps1` in the **same folder**. Both files must travel together.
+## 依赖清单（复制此脚本时一起搬）
 
-| Slot | Source in this repo | Runtime path in target project |
+`monthly_report.bat` 是薄包装；真活是同目录的 `monthly_report.ps1`。两个文件要一起走。
+
+| 槽位 | 仓库内源 | 目标项目中的运行时路径 |
 |---|---|---|
-| Entry script | `02_Template_Management/monthly_report_bat/monthly_report.bat` | `<PROJECT_ROOT>\.scripts\monthly_report.bat` |
-| Companion worker (REQUIRED) | `02_Template_Management/monthly_report_bat/monthly_report.ps1` | `<PROJECT_ROOT>\.scripts\monthly_report.ps1` |
-| Env loader (REQUIRED) | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
-| Project config (REQUIRED) | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
-| Input data | `.scripts\reports\daily\*.md` and `.scripts\reports\weekly\*.md` | (produced upstream) |
+| 入口脚本 | `02_Template_Management/monthly_report_bat/monthly_report.bat` | `<PROJECT_ROOT>\.scripts\monthly_report.bat` |
+| 配套 worker（必填） | `02_Template_Management/monthly_report_bat/monthly_report.ps1` | `<PROJECT_ROOT>\.scripts\monthly_report.ps1` |
+| env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 项目配置（必填） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
+| 输入数据 | `.scripts\reports\daily\*.md` 和 `weekly\*.md` | （由上游产生） |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| PowerShell | 5.1+ on Windows | Runs the companion `.ps1` (date math, aggregation) |
-| `codex` CLI | Optional; needed unless `--no-codex` is passed | Synthesizes the monthly summary |
-| `cmd.exe` | Windows default | Script host |
+| PowerShell | 5.1+ on Windows | 跑配套 `.ps1`（日期运算、聚合） |
+| `codex` CLI | 可选；除非传 `--no-codex` | 合成月报摘要 |
+| `cmd.exe` | Windows 默认 | 脚本宿主 |
 
-**Transplant command (cmd, run from the new project root)**
+**移植命令（cmd，在新项目根跑）**
 
 ```bat
 mkdir .scripts\lib 2>nul
@@ -134,18 +116,17 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Li
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat"    .scripts\project.env.bat
 ```
 
-## Transplant checklist
+## 移植后验证
 
 ```bat
-test -f .scripts\monthly_report.bat  REM wrapper exists
-test -f .scripts\monthly_report.ps1  REM companion exists; same folder as wrapper
-test -f .scripts\lib\common.bat      REM env loader exists
-test -f .scripts\project.env.bat     REM project identity set
-.scripts\monthly_report --no-codex 2026-07             REM month argument works
-.scripts\monthly_report --no-codex --from 2026-07-01 --to 2026-07-31   REM explicit range works
-.scripts\monthly_report --no-codex   REM default range (current month) works
-dir .scripts\reports\monthly         REM output markdown was written
+test -f .scripts\monthly_report.bat  REM 包装存在
+test -f .scripts\monthly_report.ps1  REM 配套存在；同目录
+test -f .scripts\lib\common.bat      REM env loader 存在
+test -f .scripts\project.env.bat     REM 项目身份已设
+.scripts\monthly_report --no-codex 2026-07             REM 月份参数能跑
+.scripts\monthly_report --no-codex --from 2026-07-01 --to 2026-07-31   REM 显式范围能跑
+.scripts\monthly_report --no-codex   REM 默认范围（本月）能跑
+dir .scripts\reports\monthly         REM 输出 markdown 已写
 ```
 
-See also: `daily_report.bat`, `weekly_report.bat` + `weekly_report.ps1`
-(upstream data sources), `common.bat` (env loader).
+见 `daily_report.bat`、`weekly_report.bat` + `weekly_report.ps1`（上游数据源）、`common.bat`（env loader）。

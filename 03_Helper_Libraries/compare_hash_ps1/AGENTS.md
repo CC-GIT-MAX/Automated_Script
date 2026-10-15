@@ -1,93 +1,93 @@
-# AGENTS.md -- compare_hash.ps1
+﻿# AGENTS.md — compare_hash.ps1
 
-## What it does
+## 用途
 
-PowerShell helper that compares two files by SHA256 hash. Returns `SAME` or
-`DIFF` (or `MISSING_SRC` / `MISSING_DST` on error) to stdout.
+PowerShell helper，用 SHA256 比较两个文件。返回 `SAME` 或 `DIFF`（出错时返回 `MISSING_SRC` / `MISSING_DST`）到 stdout。
 
-Used by `update_scripts.bat` for reliable file diffing without using `fc` (which
-has errorlevel-propagation issues inside `for` loops in cmd).
+`update_scripts.bat` 用它做可靠的文件 diff，避免用 `fc`（`fc` 在 cmd 的 `for` 循环里有 errorlevel 传播问题）。
 
-## How to call it
+## 调用方式
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File compare_hash.ps1 <file1> <file2>
 ```
 
-## Inputs
+## 输入
 
-- `$File1` (mandatory) -- first file path
-- `$File2` (mandatory) -- second file path
+- `$File1`（必填）— 第一个文件路径
+- `$File2`（必填）— 第二个文件路径
 
-## Outputs
+## 输出
 
-- `SAME` -- files have identical SHA256 hashes
-- `DIFF` -- files differ
-- `MISSING_SRC` -- first file does not exist (exit code 1)
-- `MISSING_DST` -- second file does not exist (exit code 1)
+- `SAME` — 两个文件 SHA256 哈希相同
+- `DIFF` — 两个文件哈希不同
+- `MISSING_SRC` — 第一个文件不存在（退出码 1）
+- `MISSING_DST` — 第二个文件不存在（退出码 1）
 
-## Why not use `Get-FileHash`?
+## 为什么不直接用 `Get-FileHash`？
 
-`Get-FileHash` is not available in all PowerShell 5.1 environments. We use the
-.NET `[System.Security.Cryptography.SHA256]` class directly, which has been
-in the .NET Framework since 2.0.
+`Get-FileHash` 在某些 PowerShell 5.1 环境里缺失（特别是系统精简镜像）。本脚本用 .NET 的 `[System.Security.Cryptography.SHA256]` 类直接计算，绕开 cmdlet 依赖。
 
-## Dependencies
+## 退出码
 
-- PowerShell 2.0 or later (uses `[System.Security.Cryptography.SHA256]`)
-- Both input files must exist (else returns MISSING_*)
+- 0 — 成功（`SAME` 或 `DIFF`）
+- 1 — 缺文件（`MISSING_SRC` 或 `MISSING_DST`）
 
-## Known issues
+## 依赖
 
-- Hashing very large files (>100MB) loads them entirely into memory. For huge
-  files, consider switching to a streaming hash.
-- Does not handle symbolic links specially; hashes the target file.
+无外部依赖（只用了 .NET 内置类）。
 
-## Future work
+## 已知问题
 
-- Add a `-Algorithm` parameter to support MD5, SHA1, SHA512
-- Return the actual hashes for logging
-## Dependency manifest (transplant this script by copying)
+- 第一次跑 SHA256 计算有 ~200ms 启动延迟（`SHA256.Create()` + `ReadAllBytes`）。在 `update_scripts.bat` 里每次扫 9 个文件，可接受。
+- 大文件会全量读入内存（`ReadAllBytes`）。当前最大文件约 50KB，没问题。如果以后要 diff 巨型镜像，改用流式 hash（`SHA256.TransformBlock`）。
 
-`compare_hash.ps1` is the smallest possible helper: a single .NET SHA256
-call, no other repo file required. Useful both standalone and as a building
-block.
+## 后续工作
 
-| Slot | Source in this repo | Runtime path (caller decides) |
+- 改用 `System.IO.Hashing` 包的增量 hash，支持大文件
+- 加 `--quiet` 模式，只退 exit code 不打 stdout
+
+## 依赖清单（复制此脚本时一起搬）
+
+`compare_hash.ps1` 是叶子 helper，**不**依赖任何其它仓库文件，但 `update_scripts.bat` 必须能用 `powershell -File` 调它。
+
+| 槽位 | 仓库内源 | 目标项目中的运行时路径 |
 |---|---|---|
-| Helper script | `03_Helper_Libraries/compare_hash_ps1/compare_hash.ps1` | wherever the caller invokes it; in this repo, `update_scripts.bat` calls it via `<TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1` |
+| helper 脚本 | `03_Helper_Libraries/compare_hash_ps1/compare_hash.ps1` | `<TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1`（由 `update_scripts.bat` 的相对路径解析） |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| PowerShell | 2.0+ (uses `[System.Security.Cryptography.SHA256]`) | Hashes the two input files |
-| .NET Framework | `System.Security.Cryptography.SHA256` -- present in all supported versions | Hash computation |
+| PowerShell | 5.1+ on Windows（`$PSVersionTable.PSVersion`） | `System.Security.Cryptography.SHA256` 来自 .NET |
 
-**Transplant command (PowerShell)**
+**移植命令（cmd，从新模板根跑）**
 
-```powershell
-# Standalone: keep it next to your script
-Copy-Item "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1" `
-          -Destination "<TEMPLATE_DIR>\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1" -Force
+```bat
+REM 哈希 helper 必须放在 update_scripts.bat 预期的相对路径
+mkdir <TEMPLATE_DIR>\03_Helper_Libraries\compare_hash_ps1 2>nul
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1" <TEMPLATE_DIR>\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1
 ```
 
-If you transplant only `update_scripts.bat`, place this helper at the
-relative path the script computes via `%~dp0\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1`
-or update that constant in `update_scripts.bat`.
+如果镜像整个仓库（`Copy-Item -Recurse`），相对路径自动解析。
 
-## Transplant checklist
+## 移植后验证
 
 ```powershell
-# 1. File exists where expected
-Test-Path "compare_hash.ps1"
+# 1. helper 在 update_scripts.bat 预期的位置
+Test-Path <TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1
 
-# 2. Standalone invocation returns SAME / DIFF
-powershell -NoProfile -ExecutionPolicy Bypass -File compare_hash.ps1 fileA fileB
+# 2. 直接调用能跑
+powershell -NoProfile -ExecutionPolicy Bypass -File compare_hash.ps1 compare_hash.ps1 compare_hash.ps1
+# 期望 stdout: SAME, exit 0
 
-# 3. MISSING_* error paths
-powershell -NoProfile -ExecutionPolicy Bypass -File compare_hash.ps1 missingA fileB
-# expect MISSING_SRC on stdout and exit code 1
+powershell -NoProfile -ExecutionPolicy Bypass -File compare_hash.ps1 compare_hash.ps1 nonexistent.txt
+# 期望 stdout: MISSING_DST, exit 1
 ```
 
-See also: `update_scripts.bat` (the only in-repo caller).
+# 3. update_scripts.bat 能用它
+"<TEMPLATE_DIR>\update_scripts.bat" --apply
+dir .scripts                                          REM 文件已拷贝
+```
+
+见 `update_scripts.bat`（通过 `powershell -File` 调它）。

@@ -1,28 +1,24 @@
-# AGENTS.md -- 05_Documentation (overview)
+﻿# AGENTS.md — 05_Documentation 目录概览
 
-This folder contains all the **documentation** that ships with the template.
+> 这个目录里放着**随模板分发**的所有文档。
 
-| Subfolder | What it is | When to update |
+| 子目录 | 内容 | 何时更新 |
 |---|---|---|
-| `AGENTS_md/` | The per-project `AGENTS.md` template (with `[FILL ...]` placeholders) | When adding a new collaboration rule |
-| `README_md/` | The main user-facing README | When workflow changes |
-| `codex_prompt_library/` | All Codex prompts we use (compile-fix, code review, etc.) | When adding a new prompt |
-| `fill_in_checklist/` | The P0/P1/P2/P3 checklist for filling in `project.env.bat` and `AGENTS.md` | When new required fields are added |
-| `operation_guides/` | Detailed Chinese operating procedures for every script | Whenever syntax, behavior, paths, or troubleshooting changes |
+| `AGENTS_md/` | per-project `AGENTS.md` 模板（带 `[FILL ...]` 占位符） | 新增协作规则时 |
+| `README_md/` | 用户面向的主 README | 工作流变更时 |
+| `codex_prompt_library/` | 所有用到的 Codex 提示词（编译修复、代码审查等） | 新增提示词时 |
+| `fill_in_checklist/` | 填 `project.env.bat` 和 `AGENTS.md` 占位符的 P0/P1/P2/P3 清单 | 新增必填字段时 |
+| `operation_guides/` | 每个脚本的中文操作流程 | 脚本的语法、行为、路径、排错变更时 |
+| `templates/` | per-project 模板（统一日志 API `app_rtt_log.h`、RTT stub） | 模板变更时 |
 
-## How documentation is versioned
+## 文档版本管理
 
-Documentation files are versioned **with the scripts**, not separately. If you
-change a script''s behavior, update the corresponding docs in the same commit.
-The CHANGELOG.md should mention the doc update.
+文档**和脚本一起**走版本控制，不单独发版。改脚本行为时，要在同一 commit 里更新对应文档，CHANGELOG.md 也写明。
 
-## How documentation is consumed
+## 文档被谁消费
 
-- `AGENTS.md` (per-project) is loaded by Codex CLI/Desktop when working in a
-  project. It defines the rules Codex must follow.
-- `README.md` is the entry point for new users. It is **not** loaded by Codex.
-- `codex_prompt_library.md` is a copy-paste reference. The prompts are also
-  embedded in scripts that use them.
-- `AGENTS_FILL_IN_CHECKLIST.md` is a one-time aid when setting up a new
-  project.
-- `operation_guides/README.md` is the primary user entry point for running scripts.
+- per-project `AGENTS.md` 会被 Codex CLI/Desktop 在该项目里工作时读，是 Codex 必须遵守的规则
+- `README.md` 是新用户入口，Codex 不读
+- `codex_prompt_library.md` 是 copy-paste 参考；脚本里调到的提示词也内嵌在脚本里
+- `AGENTS_FILL_IN_CHECKLIST.md` 是新项目搭建时的一次性辅助
+- `operation_guides/README.md` 是用户跑脚本的主入口

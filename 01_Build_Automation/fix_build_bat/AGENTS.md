@@ -1,50 +1,46 @@
-# AGENTS.md -- fix_build.bat
+﻿# AGENTS.md — fix_build.bat
 
-## What it does
+## 用途
 
-Compile-fix auto loop. Calls `build.bat`. If the build fails, invokes Codex CLI
-to read the latest log and propose a one-file-at-a-time fix. Repeats until the
-build passes or `MAX_RETRY` attempts are exhausted.
+编译失败后自动修复的循环。调 `build.bat`；失败时调 Codex CLI 读最新日志并提出「一次只改 1 个文件」的修复建议。一直循环到 build 通过或达到 `MAX_RETRY` 上限。
 
-This is the script that **replaces the old workflow of pasting build errors
-into Codex Desktop manually**.
+这个脚本**取代了过去把 build 错误粘到 Codex Desktop 的工作流**。
 
-## How to call it
+## 调用方式
 
 ```bat
-.scripts\fix_build.bat              REM up to 5 fix attempts (default)
-.scripts\fix_build.bat 3            REM up to 3 attempts
-.scripts\fix_build.bat 8            REM up to 8 attempts
+.scripts\fix_build.bat              REM 默认最多 5 轮
+.scripts\fix_build.bat 3            REM 最多 3 轮
+.scripts\fix_build.bat 8            REM 最多 8 轮
 ```
 
-## Exit codes
+## 退出码
 
-| Code | Meaning |
+| 码 | 含义 |
 |---|---|
-| 0 | Build passed (within retry budget) |
-| 1 | Max retry exhausted, build still failing |
-| 2 | `codex` command not found in PATH |
-| 3 | Config error (missing `project.env.bat`, `build.bat`, etc.) |
+| 0 | 编译通过（在重试预算内） |
+| 1 | 用完全部重试，编译仍然失败 |
+| 2 | `codex` 不在 PATH 里 |
+| 3 | 配置错误（缺 `project.env.bat`、`build.bat` 等） |
 
-## Inputs
+## 输入
 
-- `.scripts\build.bat` -- the actual build script
-- `.scripts\project.env.bat` -- config (read indirectly via `build.bat`)
+- `.scripts\build.bat` — 实际编译脚本
+- `.scripts\project.env.bat` — 配置（通过 `build.bat` 间接读）
 
-## Outputs
+## 输出
 
-- `build_logs/build_*.log` -- build logs (written by `build.bat`)
-- Codex's fix output (printed to stdout, may include file diffs)
-- Final exit code (see above)
+- `build_logs/build_*.log` — 编译日志（由 `build.bat` 写）
+- Codex 修复输出（打到 stdout，可能含 diff）
+- 最终退出码（见上表）
 
-## Dependencies
+## 依赖
 
-- `.scripts\build.bat` (must exist)
-- `codex` CLI on PATH
-- Codex sandbox must be able to write to `<PROJECT_ROOT>` (uses
-  `-C <PROJECT_ROOT> -s workspace-write`)
+- `.scripts\build.bat`（必须存在）
+- `codex` CLI 在 PATH
+- Codex sandbox 必须能写 `<PROJECT_ROOT>`（用 `-C <PROJECT_ROOT> -s workspace-write`）
 
-## How Codex is called
+## Codex 调用方式
 
 ```
 codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ^
@@ -55,57 +51,49 @@ codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ^
    print final git diff summary."
 ```
 
-The prompt's hard constraints (no startup/icf/ewp, max 1 file, no commit) are the
-**second line of defense** -- the sandbox restricts writes to the workspace, and
-the prompt further restricts what Codex can touch.
+提示词里的硬约束（不动 startup/icf/ewp、每次最多 1 个文件、不 commit）是**第二道防线**——sandbox 限定写工作区，提示词进一步限定 Codex 能动什么。
 
-## Known issues
+## 已知问题
 
-- Codex may "fix" something you don't want fixed. Review the diff in
-  `.scripts\build_logs\` and `git diff` after each successful run.
-- If Codex hits rate limits, it will return non-zero. The script continues to
-  retry the build (in case the partial fix already worked), which is intentional.
-- The prompt is one-size-fits-all. For project-specific constraints, edit the
-  prompt in this file (see the "Customizing the Codex prompt" section below).
+- Codex 可能"修"了不想要的东西。每次成功后看 `git diff` 复核。
+- 触发 rate limit 时 Codex 返回非零。脚本**故意**继续 verify build（可能部分修复已经够）。
+- 提示词是统一模板。项目级约束编辑本脚本里的 `codex exec ... ^` 后的多行字符串。
 
-## Customizing the Codex prompt
+## 自定义 Codex 提示词
 
-Open this script in a text editor and find the `codex exec ... ^` line. The
-multi-line string after it is the prompt. You can add project-specific
-constraints, e.g.:
+用编辑器打开本脚本，找 `codex exec ... ^` 这一行，后面的多行字符串就是 prompt。可以加项目级约束，例如：
 
 ```
 "Do not modify anything under driver/can/ (CAN stack is being reviewed separately).
  Do not change pin_mux.c (board-specific, hardware-verified)."
 ```
 
-## Future work
+## 后续工作
 
-- Add `--dry-run` mode that asks Codex for a fix plan but does not apply it
-- Add `--show-diff` that prints the diff even on success
-- Add metric logging: how many attempts per fix, success rate over time
-## Dependency manifest (transplant this script by copying)
+- 加 `--dry-run` 让 Codex 只出修复计划，不应用
+- 加 `--show-diff` 让成功路径也打印 diff
+- 加指标日志：每修一次的尝试数、长期成功率
 
-To use `fix_build.bat` in a new project, reproduce this on-disk layout and copy
-the files below. `fix_build.bat` is **only useful once `build.bat` already
-works** -- it inherits every dependency of `build.bat` plus the Codex CLI.
+## 依赖清单（复制此脚本时一起搬）
 
-| Slot | Source in this repo | Runtime path in target project |
+`fix_build.bat` 仅在 `build.bat` 跑通后才有意义——它继承 `build.bat` 的所有依赖 + Codex CLI。
+
+| 槽位 | 仓库内源 | 目标项目中的运行时路径 |
 |---|---|---|
-| Entry script | `01_Build_Automation/fix_build_bat/fix_build.bat` | `<PROJECT_ROOT>\.scripts\fix_build.bat` |
-| Calls `build.bat` (REQUIRED) | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat` |
-| Env loader (REQUIRED) | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
-| Project config (REQUIRED) | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
+| 入口脚本 | `01_Build_Automation/fix_build_bat/fix_build.bat` | `<PROJECT_ROOT>\.scripts\fix_build.bat` |
+| 调用的 `build.bat`（必填） | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat` |
+| env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 项目配置（必填） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| `codex` CLI | `where codex` resolves; see `https://github.com/openai/codex` | Reads log, proposes source edits |
-| PowerShell | 5.1+ (default on Windows) | Used by `build.bat` for timestamps |
-| `cmd.exe` | Windows default | Script host |
+| `codex` CLI | `where codex` 能解析；见 `https://github.com/openai/codex` | 读日志，建议源码改动 |
+| PowerShell | 5.1+（Windows 默认） | `build.bat` 用它生成时间戳 |
+| `cmd.exe` | Windows 默认 | 脚本宿主 |
 
-**Transplant command (cmd, run from the new project root)**
+**移植命令（cmd，在新项目根跑）**
 
 ```bat
 mkdir .scripts\lib 2>nul
@@ -115,18 +103,17 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Li
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat" .scripts\project.env.bat
 ```
 
-## Transplant checklist
+## 移植后验证
 
 ```bat
-where codex                          REM Codex CLI must be on PATH
-test -f .scripts\fix_build.bat       REM entry script exists
-test -f .scripts\build.bat           REM build.bat (transitively called) exists
-test -f .scripts\lib\common.bat      REM helper exists
-test -f .scripts\project.env.bat     REM config exists
-.scripts\build.bat build             REM baseline build must succeed
-.scripts\fix_build.bat 1             REM one Codex round-trip; verify exit 0 or inspect git diff
-git status --short                   REM review Codex's edits before continuing
+where codex                          REM Codex CLI 在 PATH
+test -f .scripts\fix_build.bat       REM 入口脚本存在
+test -f .scripts\build.bat           REM build.bat（被它调）存在
+test -f .scripts\lib\common.bat      REM helper 存在
+test -f .scripts\project.env.bat     REM 配置存在
+.scripts\build.bat build             REM 编译基线通过
+.scripts\fix_build.bat 1             REM Codex 跑一轮；exit 0 或看 git diff
+git status --short                   REM 复核 Codex 的改动
 ```
 
-See also: `build.bat` (called every retry), `common.bat` (env loader),
-`auto_build_watcher.ps1` (optionally invokes this script).
+见 `build.bat`（每轮都调）、`common.bat`（env loader）、`auto_build_watcher.ps1`（会调它）。

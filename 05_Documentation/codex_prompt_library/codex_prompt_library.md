@@ -516,3 +516,71 @@ codex "分析 logs/$1.log，参考 docs/system_overview.md，
 
 **最后更新**：(填写日期)
 **配合文件**：`AGENTS.md`
+
+## 12. 端到端自驱工作流
+
+用户说一句需求（"完成我的代码开发需求后编译收录验证"），你**自主调度**本仓库的工具栈完成以下 5 步。任何一步失败立刻停止并回报，不要硬撑。
+
+### 12.1 五步 SOP
+
+**第 1 步 — 理解需求**
+
+- 读 `<PROJECT_ROOT>\.scripts\project.env.bat` 拿 `MCU_FAMILY` / `BOARD_NAME` / `IAR_BIN` / `JLINK_BIN` / `JLINK_DEVICE` 等关键字段。
+- 把用户的需求拆成 3-7 个**子任务**；每个子任务写明"涉及哪些文件、改动大致是什么"。
+- 如果用户没说要"提交 / push / 落地 / 创建 MR"——把它当没说，**不要主动** commit 或 push。
+
+**第 2 步 — 出方案**
+
+- 用一段话告诉用户你打算改哪些文件、为什么这么改。
+- 明确"不会动"的清单：启动文件 `startup_*.s/c`、链接脚本 `*.icf/*.sct`、IAR 工程文件 `.ewp/.eww`。
+- 明确预期 build / flash 退出码：都应该是 0。
+
+**第 3 步 — 修改代码**
+
+- **单 cycle 最多改 1 个源文件**。这个循环跑得再多次也是 1 文件/次。
+- 不准 commit / push / `git add` / 创建 PR/MR。
+- 改完不要立刻 build——等第 4 步一起跑。
+
+**第 4 步 — 跑 build / fix / flash**
+
+```powershell
+cd "$PROJECT_ROOT"
+.\.scripts\build.bat build            # 退出码必须 0；日志在 build_logs\build_*.log
+if ($LASTEXITCODE -ne 0) {
+    .\.scripts\fix_build.bat 5        # 最多 5 轮 codex 自修；改 1 文件/轮
+    .\.scripts\build.bat build        # 再确认一次
+}
+if ($LASTEXITCODE -eq 0) {
+    .\.scripts\flash.bat --verify     # 烧录 + verify；退出码 0 = 成功
+}
+```
+
+- build 失败且 fix_build 仍失败 → 停手，把最新 build log 的关键错误段贴回会话，让用户决定。
+- flash 失败 → 同样停手，不要试图重烧。
+- RTT Viewer（**项目代码侧**已经把 `rtt\segger_rtt_stub.{h,c}` 替换成 SEGGER 官方 RTT）会在你跑 `flash.bat --verify` 之后看到 chip 启动日志。RTT_LOG_* 调用要在 `RTT_LOG_ENABLE=1` 时才编译进二进制。
+
+**第 5 步 — 报告**
+
+- 追加到 `<PROJECT_ROOT>\.scripts\reports\daily\<YYYY-MM-DD>.md`（用 `daily_report.bat --append "..."`）：
+  - 需求摘要（一句话）
+  - 变更文件清单（每个文件做了什么）
+  - build / flash 退出码
+  - RTT 关键输出摘抄（1-3 行用户最关心的日志）
+- 报告**不** commit。`weekly_report.bat` / `monthly_report.bat` 会在周五 / 月底自动合成周月报。
+
+### 12.2 硬约束（与根 `AGENTS.md` 一致）
+
+- 不动 `startup_*.s/c`、`*.icf/*.sct`、`.ewp/.eww`。
+- 单 cycle 最多改 1 个源文件。
+- 不 commit / push / `git add` / 创建 PR/MR，除非用户本轮明确说"提交 / push / 落地 / 创建 MR"。
+- 不假装跑通了：build 退出码非 0、flash 退出码非 0、或者 RTT 没有任何输出，必须在报告里写明，不要掩盖。
+
+### 12.3 这个 prompt 怎么用
+
+把上面的 "12.1 五步 SOP" + "12.2 硬约束" 整段复制到：
+
+- 项目根 `<PROJECT_ROOT>\.codex\AGENTS.md` 顶部（推荐，长期生效），**或**
+- `codex exec` 的提示词顶部（临时一次性）
+
+复制时**不要**改 SOP 五步的顺序、不要删硬约束。可以改提示词用词让会话更顺，但 5 步必须齐全。
+

@@ -1,92 +1,80 @@
-﻿# Automated Script Summary
+﻿# Automated Script Summary（自动化脚本汇总）
 
-Centralized, version-controlled home for the Codex-automation scripts used
-across embedded (IAR) and other projects.
+集中托管、版本受控的 Codex 自动化脚本仓库，覆盖嵌入式（IAR 等）项目以及其它需要同类工具链的工程。
 
-## Quick links
+## 快速链接
 
-- **[AGENTS.md](AGENTS.md)** -- master rulebook (read first)
-- **[_REPOSITORY_STRUCTURE.md](_REPOSITORY_STRUCTURE.md)** -- how the repo is organized, how to add new scripts
-- **[_tracking/TODO.md](_tracking/TODO.md)** -- pending tasks
-- **[_tracking/IMPROVEMENTS.md](_tracking/IMPROVEMENTS.md)** -- future ideas
-- **[_tracking/CHANGELOG.md](_tracking/CHANGELOG.md)** -- history
-- **[MANIFEST.md](MANIFEST.md)** -- file index
-- **[操作手册](05_Documentation/operation_guides/README.md)** -- 每个脚本的详细步骤、参数和排错方法
+- **[AGENTS.md](AGENTS.md)** — 全仓库规则总册（先读这份）
+- **[_REPOSITORY_STRUCTURE.md](_REPOSITORY_STRUCTURE.md)** — 仓库如何组织、如何新增脚本
+- **[_tracking/TODO.md](_tracking/TODO.md)** — 待办任务
+- **[_tracking/IMPROVEMENTS.md](_tracking/IMPROVEMENTS.md)** — 后续想法
+- **[_tracking/CHANGELOG.md](_tracking/CHANGELOG.md)** — 变更历史
+- **[MANIFEST.md](MANIFEST.md)** — 文件索引
+- **[操作手册](05_Documentation/operation_guides/README.md)** — 每个脚本的详细步骤、参数、排错方法
 
-## What''s in here
+## 仓库里都有什么
 
 ```
 Automated_Script_Summary/
-|-- AGENTS.md                       (master rulebook)
-|-- README.md                       (this file)
-|-- MANIFEST.md                     (file index)
-|-- _REPOSITORY_STRUCTURE.md        (how the repo is organized)
+|-- AGENTS.md                       (规则总册)
+|-- README.md                       (本文件)
+|-- MANIFEST.md                     (文件索引)
+|-- _REPOSITORY_STRUCTURE.md        (仓库组织说明)
 |
-|-- 01_Build_Automation/            (build.bat, fix_build.bat)
-|-- 02_Template_Management/         (new_project.bat, update_scripts.bat, update.bat)
-|-- 03_Helper_Libraries/            (common.bat, compare_hash.ps1)
+|-- 01_Build_Automation/            (build.bat / fix_build.bat / flash.bat)
+|-- 02_Template_Management/         (new_project.bat / update_scripts.bat / update.bat)
+|-- 03_Helper_Libraries/            (common.bat / compare_hash.ps1)
 |-- 04_File_Watcher/                (auto_build_watcher.ps1)
-|-- 05_Documentation/               (AGENTS.md template, README, prompt library)
-|-- 06_Project_Examples/            (YTM32B1MD1 FlexCAN reference)
+|-- 05_Documentation/               (AGENTS.md 模板、README、提示词库)
+|-- 06_Project_Examples/            (YTM32B1MD1 FlexCAN 参考样例)
 |
-`-- _tracking/                      (TODO, IMPROVEMENTS, CHANGELOG)
+`-- _tracking/                      (TODO / IMPROVEMENTS / CHANGELOG / PITFALLS)
 ```
 
-Numbered folders (`01_` to `06_`) are **script categories**. Underscore-prefixed
-folders (`_tracking`, `_REPOSITORY_STRUCTURE`) are **meta**. See
-[_REPOSITORY_STRUCTURE.md](_REPOSITORY_STRUCTURE.md) for the full naming scheme.
+数字前缀的目录（`01_` ~ `06_`）是**脚本分类**。下划线前缀的目录（`_tracking`、`_REPOSITORY_STRUCTURE`）是**元数据**。完整命名规则见 [_REPOSITORY_STRUCTURE.md](_REPOSITORY_STRUCTURE.md)。
 
-Every subdirectory has its own `AGENTS.md` with script-specific rules.
+每个子目录都有自己的 `AGENTS.md`，写本脚本专属的规则。
 
-## How this repo is used
+## 这个仓库怎么用
 
-This is a **summary, governance, and distribution** repo, not a runtime one.
-The actual scripts get deployed into other projects'' `.scripts\` folders by
-running `new_project.bat` or `update.bat`.
+这是一个**汇总 + 治理 + 分发**性质的仓库，**不是运行时**。真正的脚本要部署到目标项目的 `.scripts\` 目录下使用——通过运行 `new_project.bat` 或 `update.bat` 完成。
 
-If you''re setting up automation in a new project, see the
-[05_Documentation/README_md/README.md](05_Documentation/README_md/README.md)
-for a step-by-step guide.
+如果要在新项目里启用这套自动化，看 [05_Documentation/README_md/README.md](05_Documentation/README_md/README.md) 里的 step-by-step 指南。
 
-## Adding new scripts
+## 新增脚本流程
 
-See [_REPOSITORY_STRUCTURE.md](_REPOSITORY_STRUCTURE.md). TL;DR:
+见 [_REPOSITORY_STRUCTURE.md](_REPOSITORY_STRUCTURE.md)。要点：
 
-1. Pick the right category (01-06, or create 07+ for a new one)
-2. Put the script in `<category>/<script_name>_<ext>/`
-3. Add `AGENTS.md` in the same folder
-4. Update `_tracking/CHANGELOG.md`
-5. If the script is part of the bootstrap flow, update `new_project.bat` and
-   `update_scripts.bat`
+1. 选好分类（01-06，或者新开 07+）
+2. 把脚本放到 `<分类>/<script_name>_<ext>/` 下
+3. 同一目录里加 `AGENTS.md`
+4. 在 `_tracking/CHANGELOG.md` 加一行
+5. 如果脚本属于 bootstrap 流程（被 `new_project.bat` 拷贝），需要同步更新 `new_project.bat` 和 `update_scripts.bat`
 
-## Git workflow
+## Git 工作流
 
 ```bash
-git status                    # see what changed
-git add -A                    # stage everything
+git status                    # 看哪些文件改了
+git add -A                    # 暂存全部
 git commit -m "Describe change"
 git push origin main
 ```
 
-Before pushing, check:
-- [ ] `_tracking/CHANGELOG.md` has a row for today''s change
-- [ ] `_tracking/TODO.md` items you completed are moved to CHANGELOG.md
-- [ ] Any per-script AGENTS.md updates match the script changes
-- [ ] Per-script AGENTS.md follows the 6-section convention
+推送前自检：
 
-## Repository details
+- [ ] `_tracking/CHANGELOG.md` 加了今天这行
+- [ ] `_tracking/TODO.md` 里完成的事项已挪到 CHANGELOG.md
+- [ ] 所有改动的脚本对应的 per-script `AGENTS.md` 也同步更新
+- [ ] per-script `AGENTS.md` 遵循 6 段规范
+
+## 仓库信息
 
 - **Remote**: `git@github.com-personal:CC-GIT-MAX/Automated_Script.git`
 - **Local path**: `D:\working_file\WorkSpace\scripts\Automated_Script_Summary`
 - **Created**: 2026-07-13
 
-## Per-script dependency bundles
+## 脚本依赖包（per-script bundle）
 
-Every script ships with an explicit dependency manifest in its per-script
-`AGENTS.md` and a Chinese "依赖文件清单与移植" section in the matching
-`05_Documentation/operation_guides/*.md` entry. To use **one** script in a
-project, copy only the files listed in those sections; to use the whole suite,
-copy the repo (`Copy-Item -Recurse`) or run `new_project.bat`.
+每个脚本都自带显式的依赖清单（在它的 per-script `AGENTS.md` 里有英文版，在对应的 `05_Documentation/operation_guides/*.md` 里有中文「依赖文件清单与移植」段）。如果只想在项目里用**单个**脚本，照那张表复制即可；要用整套就直接 `Copy-Item -Recurse` 整个仓库，或者跑 `new_project.bat`。
 
-The rule is defined in the root `AGENTS.md`, section
-`### 6. Dependency Packaging (self-contained script bundles)`.
+规则定义在根 `AGENTS.md` 的 `### 6. Dependency Packaging (self-contained script bundles)` 段。

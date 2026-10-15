@@ -1,74 +1,63 @@
-﻿# IMPROVEMENTS.md -- Future enhancement ideas
+﻿# IMPROVEMENTS.md — 后续想法
 
-> These are ideas, not commitments. When an idea becomes a real plan, move it
-> to `TODO.md` and start working on it.
+> 这些是想法，不是承诺。想法变成具体计划时挪到 `TODO.md` 开始做。
 
-## Multi-project orchestration
+## 多项目编排
 
-- A single dashboard that lists all projects using these scripts, their
-  current build status (last log), and lets you trigger `fix_build.bat` remotely
-- Probably needs a shared state file or a small web service
+- 一个总览 dashboard，列出所有用这套脚本的项目、最近一次 build 状态、远程触发 `fix_build.bat` 的能力
+- 估计要一个共享状态文件或一个小 web 服务
 
-## Smarter Codex integration
+## 更智能的 Codex 集成
 
-- Currently Codex gets a one-shot prompt per attempt. A persistent session
-  with `codex exec resume` could give better continuity
-- Add a `--mode=plan` flag that asks Codex for a fix plan first, then
-  confirms with the user before applying
+- 现在 Codex 每次收一次性的 prompt。改成 `codex exec resume` 的持久会话，连贯性更好
+- 加 `--mode=plan` 标志：先让 Codex 出修复计划，用户确认后再应用
 
-## Test infrastructure
+## 测试基础设施
 
-- The scripts have no automated tests. A `tests/` folder with:
-  - `test_common.bat` -- verify `project.env.bat` parsing edge cases
-  - `test_compare_hash.ps1` -- verify hash function correctness
-  - `test_update_scripts.bat` -- run update against a fake project, verify
-    backup/apply behavior
-- Would need a mock IAR project (a `.ewp` file that just echoes success/failure)
+- 这些脚本目前没有自动化测试。加一个 `tests/` 目录：
+  - `test_common.bat` — 验证 `project.env.bat` 解析边界
+  - `test_compare_hash.ps1` — 验证哈希函数正确性
+  - `test_update_scripts.bat` — 对一个假项目跑 update，验证 backup/apply 行为
+- 还需要一个 mock IAR 工程（一个只会 echo 成功/失败的 `.ewp`）
 
-## Configuration as code
+## 配置即代码
 
-- Currently `project.env.bat` is a hand-edited file. Could be auto-generated
-  by scanning the IAR project file (`.ewp` is XML) and extracting:
+- 现在 `project.env.bat` 是手工编辑的。可以从 IAR 工程文件（`.ewp` 是 XML）自动抽：
   - Defined symbols
   - Include paths
   - Config names
-- Would make `new_project.bat` one step easier
+- 让 `new_project.bat` 少一步手工
 
-## Performance
+## 性能
 
-- `compare_hash.ps1` is called per file (~200ms overhead each). For projects
-  with many tracked files, cache the hashes in a sidecar `.sha256` file
-  and only re-hash when mtime changes
+- `compare_hash.ps1` 每个文件调一次（每次 ~200ms 开销）。项目文件多时缓存到 `.sha256` 侧车文件，只在 mtime 变了时重算
 
-## Cross-platform support
+## 跨平台
 
-- Currently Windows-only (cmd batch + IAR). A WSL/Linux port would need:
-  - Shell scripts instead of `.bat`
-  - gcc-arm-none-eabi instead of IAR
-  - POSIX `find` instead of PowerShell FileSystemWatcher
+- 现在仅 Windows（cmd batch + IAR）。WSL/Linux 移植要：
+  - shell 脚本替代 `.bat`
+  - gcc-arm-none-eabi 替代 IAR
+  - POSIX `find` 替代 PowerShell `FileSystemWatcher`
 
-## Documentation
+## 文档
 
-- Generate a `MANIFEST.md` listing every file and its purpose
-- Auto-generate a script index from per-script AGENTS.md frontmatter
-- Add a "Quick reference card" (one-page printable summary)
+- 自动生成 `MANIFEST.md`，列出每个文件和用途
+- 从 per-script `AGENTS.md` 的 frontmatter 自动生成脚本索引
+- 加一张「速查卡」（一页可打印摘要）
 
-## User experience
+## 用户体验
 
-- PowerShell module wrapping all scripts (`Import-Module CodexIAR`)
-- Bash/Zsh completion for the script names
-- A simple TUI menu to choose which action to run
+- 包装所有脚本的 PowerShell module（`Import-Module CodexIAR`）
+- 脚本名的 Bash/Zsh completion
+- 简单的 TUI 菜单选动作
 
-## Reporting
+## 报告
 
-- Aggregate build stats across projects: success rate, common error types,
-  average fix attempts
-- Feishu/Lark weekly report (see TODO.md P1)
-- Slack/Feishu notification on build success/failure
+- 跨项目聚合 build 统计：成功率、常见 error 类型、平均 fix 轮数
+- Feishu/Lark 周报（见 `TODO.md` P1）
+- build 成功 / 失败时发 Slack/Feishu 通知
 
-## Codex-specific
+## Codex 相关
 
-- Auto-update the Codex prompt library when OpenAI ships a new model
-  with new capabilities
-- Add a `--explain` flag to scripts that prints the Codex prompt they would
-  use, without actually calling Codex
+- OpenAI 发新模型时自动更新 Codex 提示词库
+- 给脚本加 `--explain` 标志：打印会用的 Codex prompt，不真调

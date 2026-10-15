@@ -1,102 +1,92 @@
-# AGENTS.md -- update.bat (project-local wrapper)
+﻿# AGENTS.md — update.bat（项目内薄包装）
 
-## What it does
+## 用途
 
-A project-local wrapper that knows where the template lives and calls
-`update_scripts.bat` with the project''s CWD. This avoids requiring users to
-type the template''s full path every time.
+项目内的薄包装，知道模板在哪，然后调 `update_scripts.bat` 时把项目当前工作目录传过去。这样用户不用每次都打模板的全路径。
 
-## How to call it
+## 调用方式
 
-From the project root:
+在项目根：
 
 ```bat
 .scripts\update                  REM dry-run
-.scripts\update --apply          REM apply changes
+.scripts\update --apply          REM apply
 .scripts\update --no-backup      REM skip backup
 ```
 
-## Inputs
+## 输入
 
-None directly -- all config is at the top of the file:
+**不**直接接参数——所有配置在文件头：
 
 ```bat
 set "TEMPLATE_DIR=C:\path\to\template"
 ```
 
-You **must edit this line once** after running `new_project.bat`, so the
-wrapper points at your local template.
+跑完 `new_project.bat` 后**必须**手改这一行，让包装指向本机模板。
 
-## Outputs
+## 输出
 
-Same as `update_scripts.bat` (it just forwards the call).
+跟 `update_scripts.bat` 一样（它只是个转发调用）。
 
-## Dependencies
+## 依赖
 
-- `update_scripts.bat` at `%TEMPLATE_DIR%\update_scripts.bat`
-- `project.env.bat` indirectly (the project must be set up already)
+- `%TEMPLATE_DIR%\update_scripts.bat`
+- 间接依赖 `project.env.bat`（项目必须已经 setup 好）
 
-## Known issues
+## 已知问题
 
-- The `TEMPLATE_DIR` is a **per-machine** setting, not a per-project one.
-  If you share the project via git, the `update.bat` file might have someone
-  else''s path. Re-edit it on each machine.
-- The wrapper does no validation of `TEMPLATE_DIR`. If the path is wrong,
-  the user gets a generic `[ERROR] Template not found`.
+- `TEMPLATE_DIR` 是**per-machine**配置，不是 per-project。如果项目通过 git 共享，`update.bat` 里可能是别人的路径。**在每台机器上手改一次**。
+- 包装不校验 `TEMPLATE_DIR`。路径写错就报通用 `[ERROR] Template not found`。
 
-## Future work
+## 后续工作
 
-- Add a `[FILL: path to template]` placeholder that''s easier to grep for
-- Use a project-level config file instead of hard-coding in the script
-## Dependency manifest (transplant this script by copying)
+- 加 `[FILL: path to template]` 占位符，grep 友好
+- 用项目级配置文件替代硬编码
 
-`update.bat` is a tiny per-project wrapper whose only job is to point at
-`update_scripts.bat` on a specific machine. It is the simplest bundle in the
-repository.
+## 依赖清单（复制此脚本时一起搬）
 
-| Slot | Source in this repo | Runtime path in target project |
+`update.bat` 是 per-project 薄包装，唯一的工作就是指向某台机器上的 `update_scripts.bat`。这是仓库里最简单的 bundle。
+
+| 槽位 | 仓库内源 | 目标项目中的运行时路径 |
 |---|---|---|
-| Entry script | `02_Template_Management/update_bat/update.bat` | `<PROJECT_ROOT>\.scripts\update.bat` |
-| Target it calls (REQUIRED) | `02_Template_Management/update_scripts_bat/update_scripts.bat` | `<TEMPLATE_DIR>\update_scripts.bat` (anywhere on disk; path is hard-coded in `update.bat`) |
+| 入口脚本 | `02_Template_Management/update_bat/update.bat` | `<PROJECT_ROOT>\.scripts\update.bat` |
+| 调用的目标（必填） | `02_Template_Management/update_scripts_bat/update_scripts.bat` | `<TEMPLATE_DIR>\update_scripts.bat`（磁盘上任意位置，路径在 `update.bat` 里硬编码） |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| `cmd.exe` | Windows default | Script host, `call`, `%*` argument forwarding |
+| `cmd.exe` | Windows 默认 | 脚本宿主、`call`、`%*` 参数转发 |
 
-**Transplant command (cmd, run from the new project root)**
+**移植命令（cmd，在新项目根跑）**
 
 ```bat
-REM 1. Copy the wrapper
+REM 1. 复制包装
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\02_Template_Management\update_bat\update.bat" .scripts\update.bat
 
-REM 2. Edit TEMPLATE_DIR inside the file so it matches your machine
+REM 2. 编辑 TEMPLATE_DIR 让它匹配本机
 notepad .scripts\update.bat
 ```
 
-Editing step is mandatory: the line `set "TEMPLATE_DIR=..."` inside the wrapper
-contains a per-machine path.
+必须编辑：包装里 `set "TEMPLATE_DIR=..."` 这一行含 per-machine 路径。
 
-## Transplant checklist
+## 移植后验证
 
 ```bat
-REM 1. Wrapper exists in the project
+REM 1. 包装在项目里
 test -f .scripts\update.bat
 
-REM 2. TEMPLATE_DIR was edited to a real folder
-findstr /C:"TEMPLATE_DIR=" .scripts\update.bat          REM shows the path
+REM 2. TEMPLATE_DIR 改成了真实目录
+findstr /C:"TEMPLATE_DIR=" .scripts\update.bat          REM 显示路径
 
-REM 3. The pointed-at template file is reachable
+REM 3. 指向的模板文件可达
 if not exist "<TEMPLATE_DIR>\update_scripts.bat" (
     echo [ERROR] Template not found - re-edit TEMPLATE_DIR
 )
 
-REM 4. Dry-run forwarding works
-.scripts\update                                       REM forwards to update_scripts.bat dry-run
+REM 4. dry-run 转发能工作
+.scripts\update                                       REM 转发到 update_scripts.bat dry-run
 .scripts\update --apply                               REM apply changes
 ```
 
-See also: `update_scripts.bat` (the script this wrapper calls). Whenever you
-move the shared template to a new path on this machine, edit `update.bat`'s
-`TEMPLATE_DIR` line.
+见 `update_scripts.bat`（本包装调用的脚本）。把共享模板移到本机新路径时，编辑 `update.bat` 的 `TEMPLATE_DIR`。

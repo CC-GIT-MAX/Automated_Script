@@ -1,8 +1,5 @@
-# Per-project source templates
+﻿# per-project 源码模板
 
-This folder holds source files that `new_project.bat` copies into a new
-project. The copies are **not** tracked in this repository; user edits
-happen in the project, not here.
+这个目录里的源文件由 `new_project.bat` 拷到新项目。**副本不**进仓库；用户编辑发生在项目里，不在这里。
 
-See [AGENTS.md](./AGENTS.md) for the layout, the RTT stub/Release
-swap-in procedure, and the meaning of `RTT_LOG_ENABLE`.
+看 [AGENTS.md](./AGENTS.md) 了解布局、RTT stub/官方版替换流程，以及 `RTT_LOG_ENABLE` 的含义。

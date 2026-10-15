@@ -1,120 +1,119 @@
-﻿# MANIFEST.md -- Complete file index
+﻿# MANIFEST.md — 完整文件索引
 
-> Auto-generated index of every file in this repo. Use it as a quick reference
-> when you need to find a specific file.
+> 自动生成的仓库文件索引。需要找具体文件时用它当速查表。
 
-## Root files
+## 根目录文件
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `AGENTS.md` | Master rulebook (universal rules, contribution guide) |
-| `README.md` | Top-level intro and quick links |
-| `_REPOSITORY_STRUCTURE.md` | How the repo is organized, how to add new scripts |
-| `MANIFEST.md` | This file |
-| `.gitignore` | Files to exclude from git |
+| `AGENTS.md` | 规则总册（通用规则 + 贡献指南） |
+| `README.md` | 仓库总览与快速链接 |
+| `_REPOSITORY_STRUCTURE.md` | 仓库如何组织、如何新增脚本 |
+| `MANIFEST.md` | 本文件 |
+| `.gitignore` | git 忽略规则 |
 
 ## 01_Build_Automation/
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `build_bat/build.bat` | Wrap iarbuild, capture log |
-| `build_bat/AGENTS.md` | build.bat manual |
-| `fix_build_bat/fix_build.bat` | Compile-fix auto loop |
-| `fix_build_bat/AGENTS.md` | fix_build.bat manual |
-| `flash_bat/flash.bat` | Flash IAR image to chip via JLink.exe, capture log |
-| `flash_bat/AGENTS.md` | flash.bat manual |
+| `build_bat/build.bat` | 包装 `iarbuild`，抓日志 |
+| `build_bat/AGENTS.md` | `build.bat` 手册 |
+| `fix_build_bat/fix_build.bat` | 编译失败后 Codex 自动修复循环 |
+| `fix_build_bat/AGENTS.md` | `fix_build.bat` 手册 |
+| `flash_bat/flash.bat` | 用 JLink.exe 把 IAR 镜像烧录到芯片，抓日志 |
+| `flash_bat/AGENTS.md` | `flash.bat` 手册 |
 
 ## 02_Template_Management/
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `new_project_bat/new_project.bat` | Bootstrap new projects |
-| `new_project_bat/AGENTS.md` | new_project.bat manual |
-| `update_scripts_bat/update_scripts.bat` | Template-to-project sync (core) |
-| `update_scripts_bat/AGENTS.md` | update_scripts.bat manual |
-| `update_bat/update.bat` | Project-local wrapper for update_scripts.bat |
-| `update_bat/AGENTS.md` | update.bat manual |
+| `new_project_bat/new_project.bat` | 引导新项目 |
+| `new_project_bat/AGENTS.md` | `new_project.bat` 手册 |
+| `update_scripts_bat/update_scripts.bat` | 模板到项目的同步（核心） |
+| `update_scripts_bat/AGENTS.md` | `update_scripts.bat` 手册 |
+| `update_bat/update.bat` | 项目内调用 `update_scripts.bat` 的薄包装 |
+| `update_bat/AGENTS.md` | `update.bat` 手册 |
 
 ## 03_Helper_Libraries/
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `common_bat/common.bat` | Load project.env.bat, normalize paths |
-| `common_bat/AGENTS.md` | common.bat manual |
-| `compare_hash_ps1/compare_hash.ps1` | SHA256 file comparison |
-| `compare_hash_ps1/AGENTS.md` | compare_hash.ps1 manual |
+| `common_bat/common.bat` | 加载 `project.env.bat`、规范化路径 |
+| `common_bat/AGENTS.md` | `common.bat` 手册 |
+| `compare_hash_ps1/compare_hash.ps1` | SHA256 文件比较 |
+| `compare_hash_ps1/AGENTS.md` | `compare_hash.ps1` 手册 |
 
 ## 04_File_Watcher/
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `auto_build_watcher_ps1/auto_build_watcher.ps1` | Auto-build on file save |
-| `auto_build_watcher_ps1/AGENTS.md` | Watcher manual |
+| `auto_build_watcher_ps1/auto_build_watcher.ps1` | 文件保存即触发构建 |
+| `auto_build_watcher_ps1/AGENTS.md` | watcher 手册 |
 
 ## 05_Documentation/
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `AGENTS.md` | Overview of the docs folder |
-| `AGENTS_md/AGENTS.md` | The per-project AGENTS.md template |
-| `README_md/README.md` | User-facing quick start |
-| `codex_prompt_library/codex_prompt_library.md` | All Codex prompts |
-| `fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md` | New-project setup checklist |
-| `templates/app_rtt_log.h` | Per-project unified logging API (RTT_LOG_* macros) |
-| `templates/rtt/segger_rtt_stub.h` | RTT stub header mirroring SEGGER_RTT API |
-| `templates/rtt/segger_rtt_stub.c` | RTT stub implementation (swap for official SEGGER_RTT) |
-| `templates/rtt/rtt_config.h.example` | Project-local RTT configuration template |
-| `templates/AGENTS.md` | templates folder manual |
-| `operation_guides/11-flash.md` | Flash + JLink RTT Viewer operating procedure |
+| `AGENTS.md` | 文档目录概览 |
+| `AGENTS_md/AGENTS.md` | per-project `AGENTS.md` 模板 |
+| `README_md/README.md` | 用户面向的快速上手 |
+| `codex_prompt_library/codex_prompt_library.md` | 所有 Codex 提示词 |
+| `fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md` | 新项目配置检查清单 |
+| `templates/app_rtt_log.h` | per-project 统一日志 API（`RTT_LOG_*` 宏） |
+| `templates/rtt/segger_rtt_stub.h` | RTT stub 头（API 与 SEGGER_RTT 一致） |
+| `templates/rtt/segger_rtt_stub.c` | RTT stub 实现（需要替换为官方 SEGGER_RTT） |
+| `templates/rtt/rtt_config.h.example` | per-project RTT 配置模板 |
+| `templates/AGENTS.md` | `templates` 目录手册 |
+| `operation_guides/11-flash.md` | 烧录 + JLink RTT Viewer 操作流程 |
+| `operation_guides/12-self-driven-flow.md` | codex 自驱工作流操作流程 |
 
 ## 06_Project_Examples/
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `AGENTS.md` | Overview of the examples folder |
-| `YTM32B1MD1_FlexCAN/build.bat` | Example project''s build.bat |
-| `YTM32B1MD1_FlexCAN/fix_build.bat` | Example project''s fix_build.bat |
-| `YTM32B1MD1_FlexCAN/flash.bat` | Example project''s flash.bat |
-| `YTM32B1MD1_FlexCAN/project.env.bat` | Example project''s env config |
-| `YTM32B1MD1_FlexCAN/lib/common.bat` | Example project''s common.bat |
+| `AGENTS.md` | 样例目录概览 |
+| `YTM32B1MD1_FlexCAN/build.bat` | 示例项目的 `build.bat` |
+| `YTM32B1MD1_FlexCAN/fix_build.bat` | 示例项目的 `fix_build.bat` |
+| `YTM32B1MD1_FlexCAN/flash.bat` | 示例项目的 `flash.bat` |
+| `YTM32B1MD1_FlexCAN/project.env.bat` | 示例项目的 env 配置 |
+| `YTM32B1MD1_FlexCAN/lib/common.bat` | 示例项目的 `common.bat` |
 
-## _tracking/ (was 07_Tracking)
+## _tracking/（原名 07_Tracking）
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `AGENTS.md` | Overview of tracking files |
-| `TODO.md` | Pending tasks (priority-ordered) |
-| `IMPROVEMENTS.md` | Future ideas |
-| `CHANGELOG.md` | Dated change log |
+| `AGENTS.md` | tracking 文件夹概览 |
+| `TODO.md` | 待办任务（按优先级排序） |
+| `IMPROVEMENTS.md` | 后续想法 |
+| `CHANGELOG.md` | 变更日志（按日期） |
 
-> **Note**: `07_Tracking/` was renamed to `_tracking/` on 2026-07-13 to follow the
-> convention that meta files (not scripts) are prefixed with underscore.
+> **说明**：`07_Tracking/` 在 2026-07-13 改名为 `_tracking/`，遵循「meta 文件加下划线前缀」的约定。
 
-## Total file counts
+## 总文件数
 
-- Scripts: 9 (across build/template/helper/watcher; new flash_bat in 01_Build_Automation)
-- AGENTS.md files: 15 (1 root + 9 per-script + 3 category + 2 doc; new flash_bat and templates)
-- Documentation: 4 (README, AGENTS template, prompt library, fill-in checklist) plus the new per-project RTT templates under `05_Documentation/templates/`
-- Tracking: 3 (TODO, IMPROVEMENTS, CHANGELOG)
-## Operation Guides
+- 脚本：9 个（覆盖 build / template / helper / watcher；新增的 `flash_bat` 在 `01_Build_Automation` 下）
+- AGENTS.md：15 个（1 根 + 9 per-script + 3 分类 + 2 doc；含新增的 `flash_bat` 和 `templates`）
+- 文档：4 个（README、AGENTS 模板、提示词库、填写清单）外加 `05_Documentation/templates/` 下的 per-project RTT 模板
+- 跟踪：3 个（TODO、IMPROVEMENTS、CHANGELOG）
 
-| File | Purpose |
+## 操作手册
+
+| 文件 | 用途 |
 |---|---|
-| `05_Documentation/operation_guides/README.md` | Chinese user entry point and recommended workflow |
-| `05_Documentation/operation_guides/01-new-project.md` | Bootstrap a new project |
-| `05_Documentation/operation_guides/02-project-config.md` | Configure `project.env.bat` |
-| `05_Documentation/operation_guides/03-build.md` | Run IAR builds |
-| `05_Documentation/operation_guides/04-fix-build.md` | Run the Codex compile-fix loop |
-| `05_Documentation/operation_guides/05-daily-report.md` | Create daily reports |
-| `05_Documentation/operation_guides/06-weekly-report.md` | Generate weekly reports |
-| `05_Documentation/operation_guides/07-monthly-report.md` | Generate monthly reports |
-| `05_Documentation/operation_guides/08-update-scripts.md` | Preview, apply, and roll back script updates |
-| `05_Documentation/operation_guides/09-auto-build-watcher.md` | Start save-triggered builds |
-| `05_Documentation/operation_guides/10-helper-scripts.md` | Understand internal helpers and companion scripts |
+| `05_Documentation/operation_guides/README.md` | 中文用户入口与推荐工作流 |
+| `05_Documentation/operation_guides/01-new-project.md` | 引导新项目 |
+| `05_Documentation/operation_guides/02-project-config.md` | 配置 `project.env.bat` |
+| `05_Documentation/operation_guides/03-build.md` | 跑 IAR 编译 |
+| `05_Documentation/operation_guides/04-fix-build.md` | 跑 Codex 自动修复编译错误的循环 |
+| `05_Documentation/operation_guides/05-daily-report.md` | 生成日报 |
+| `05_Documentation/operation_guides/06-weekly-report.md` | 生成周报 |
+| `05_Documentation/operation_guides/07-monthly-report.md` | 生成月报 |
+| `05_Documentation/operation_guides/08-update-scripts.md` | 预览、应用、回滚脚本更新 |
+| `05_Documentation/operation_guides/09-auto-build-watcher.md` | 启动保存即编译 |
+| `05_Documentation/operation_guides/10-helper-scripts.md` | 内部 helper 与配套脚本说明 |
+| `05_Documentation/operation_guides/11-flash.md` | 烧录 + JLink RTT Viewer 操作流程 |
+| `05_Documentation/operation_guides/12-self-driven-flow.md` | codex 自驱工作流操作流程 |
 
-## Per-script dependency manifests
+## Per-script 依赖清单
 
-Every per-script `AGENTS.md` and every entry in `05_Documentation/operation_guides/`
-contains a "Dependency manifest" / "依赖文件清单与移植" section listing the
-files to copy and the verification steps. See the root `AGENTS.md`,
-section `### 6. Dependency Packaging`, for the rule.
+每个 per-script `AGENTS.md` 和每个 `05_Documentation/operation_guides/` 条目都包含「依赖清单 / 依赖文件清单与移植」段，列出要复制的文件和验证步骤。规则在根 `AGENTS.md` 的 `### 6. Dependency Packaging` 段。

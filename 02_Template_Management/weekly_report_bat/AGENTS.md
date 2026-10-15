@@ -1,78 +1,74 @@
-# AGENTS.md -- weekly_report.bat
+﻿# AGENTS.md — weekly_report.bat
 
-## What it does
+## 用途
 
-Thin batch wrapper that invokes the companion `weekly_report.ps1` PowerShell
-script. Gathers daily reports in a date range and synthesizes a weekly report
-(management-friendly: Done / In Progress / Blockers / Plan / Statistics).
+薄批处理包装，调配套的 `weekly_report.ps1` PowerShell 脚本。收集日期范围内的日报，合成一份周报（管理层友好的：Done / In Progress / Blockers / Plan / Statistics）。
 
-This is the **mechanism that replaces the old workflow of writing Feishu
-weekly reports by hand**. Run it on Friday afternoon, review the output,
-copy-paste to Feishu.
+这是**取代手写飞书周报**的机制。周五下午跑一遍，review 输出，copy-paste 到飞书。
 
-## How to call it
+## 调用方式
 
 ```bat
-.scripts\weekly_report                              REM this week (Mon-Sun)
-.scripts\weekly_report --from 2026-07-06 --to 2026-07-12   explicit range
-.scripts\weekly_report --no-codex                   skip Codex, manual template only
+.scripts\weekly_report                              REM 本周（周一到周日）
+.scripts\weekly_report --from 2026-07-06 --to 2026-07-12   显式日期范围
+.scripts\weekly_report --no-codex                   跳过 Codex，只用手动模板
 ```
 
-Default range is the **current ISO week, Monday to Sunday** (calculated in
-PowerShell so the script works regardless of the host locale).
+默认范围是**当前 ISO 周，周一到周日**（在 PowerShell 里算，与本机 locale 无关）。
 
-## Files in this directory
+## 这个目录里的文件
 
-| File | Purpose |
+| 文件 | 用途 |
 |---|---|
-| `weekly_report.bat` | Batch wrapper (you call this) |
-| `weekly_report.ps1` | PowerShell script (does the real work) |
-| `AGENTS.md` | This file |
+| `weekly_report.bat` | 批处理包装（你调它） |
+| `weekly_report.ps1` | PowerShell 脚本（干活的） |
+| `AGENTS.md` | 本文件 |
 
-The PowerShell script does:
-- Date math (Monday-of-current-week)
-- File filtering (which daily reports fall in the range)
-- Codex invocation (if available)
-- Report assembly (header + synthesized body + source daily reports)
-- File output
+PowerShell 脚本负责：
 
-## Why a PowerShell companion?
+- 日期运算（当前周周一）
+- 文件过滤（哪些 daily 落在范围内）
+- Codex 调用（如果可用）
+- 报告拼装（header + 合成 body + 源 daily 内容）
+- 写文件
 
-A previous pure-batch version had severe problems with cmd's parser:
-- Nested `if / for / goto` inside `>` redirect blocks
-- `findstr /R` regex handling of `$` and backslashes
-- Delayed-expansion interaction with `if` evaluation
+## 为什么要 PowerShell 配套？
 
-A PowerShell companion makes the script **much more reliable** at the cost
-of one extra interpreter hop. The batch wrapper is just glue.
+之前的纯批处理版遇到严重 cmd 解析器问题：
 
-## Exit codes
+- 嵌套 `if / for / goto` 在 `>` 重定向块里
+- `findstr /R` 的 `$` / `\` 正则处理
+- delayed-expansion 与 `if` 求值
 
-| Code | Meaning |
+PowerShell 配套让脚本**可靠得多**，代价多一个解释器跳转。批处理包装只是胶水。
+
+## 退出码
+
+| 码 | 含义 |
 |---|---|
-| 0 | success |
-| 99 | common.bat loader failed |
-| 3 | invalid date argument |
-| other | error from PowerShell |
+| 0 | 成功 |
+| 99 | common.bat loader 失败 |
+| 3 | 日期参数无效 |
+| 其它 | PowerShell 报错 |
 
-## Inputs
+## 输入
 
-- `.scripts\project.env.bat` (via `lib\common.bat`)
-- `.scripts\reports\daily\*.md` (the daily reports to summarize)
-- `--from YYYY-MM-DD --to YYYY-MM-DD` (optional)
-- `--no-codex` (optional, skip Codex synthesis)
+- `.scripts\project.env.bat`（通过 `lib\common.bat`）
+- `.scripts\reports\daily\*.md`（要被合成的 daily）
+- `--from YYYY-MM-DD --to YYYY-MM-DD`（可选）
+- `--no-codex`（可选，跳过 Codex 合成）
 
-## Outputs
+## 输出
 
 - `.scripts\reports\weekly\weekly_<FROM>_to_<TO>.md`
 
-## Dependencies
+## 依赖
 
-- `lib\common.bat` (env loader)
-- `codex` CLI on PATH (only if `--no-codex` is NOT set)
-- PowerShell 5.1+ (built into Windows)
+- `lib\common.bat`（env loader）
+- `codex` CLI 在 PATH（除非传 `--no-codex`）
+- PowerShell 5.1+（Windows 自带）
 
-## How Codex is called
+## Codex 调用方式
 
 ```
 codex exec --skip-git-repo-check -C <PROJECT_ROOT> -s workspace-write ^
@@ -81,62 +77,49 @@ codex exec --skip-git-repo-check -C <PROJECT_ROOT> -s workspace-write ^
    Write ONLY the synthesized report to stdout..."
 ```
 
-The prompt is constrained to **stdout only**, so the synthesized report
-can be redirected cleanly. The `--skip-git-repo-check` flag lets the
-script run from a directory without git history.
+prompt 限定 Codex **只输出到 stdout**，所以合成结果能干净地重定向。`--skip-git-repo-check` 让脚本能在没 git 历史的目录里跑。
 
-## Fallback behavior
+## 回退行为
 
-If `codex` is not on PATH, or Codex returns non-zero, or Codex produces no
-output, the script falls back to a **manual template** with placeholders
-like `## Done This Week` and `## In Progress`. The user can then fill it
-in manually. This means the script is usable even without Codex.
+`codex` 不在 PATH、或 Codex 返回非零、或 Codex 没产出输出时，脚本回退到**手动模板**（带 `## Done This Week` / `## In Progress` 这种占位符）。用户自己填。即使没有 Codex 也能用。
 
-## Known issues
+## 已知问题
 
-- The default Mon-Sun range assumes ISO weeks. If your company uses a
-  different convention (e.g. Sun-Sat in the US), pass `--from` / `--to`
-  explicitly.
-- Codex sometimes returns 0 exit code but an empty stdout. The script
-  handles this by also checking file existence and content.
-- The raw daily entries are appended under `## Source:` for auditability,
-  which makes the file longer than typical reports. Edit the file
-  afterwards to remove the source section if you only want the summary.
+- 默认 Mon-Sun 假设 ISO 周。如果公司用 Sun-Sat（美国）传 `--from` / `--to`。
+- Codex 偶尔返回 exit 0 但 stdout 是空。脚本同时检查文件存在 + 内容。
+- 源 daily 段在 `## Source:` 下 append 便于审计，文件会比典型报告长。要分享时把 source 段删掉。
 
-## Editing the .ps1
+## 编辑 `.ps1`
 
-If you need to change the prompt, the section headings, or the
-synthesis behavior, edit `weekly_report.ps1`. The batch wrapper does
-not need to change.
+要改 prompt、分节标题或合成行为，编辑 `weekly_report.ps1`。批处理包装不用动。
 
-## Future work
+## 后续工作
 
-- Add `--feishu` mode that posts directly to a Feishu webhook
-- Add `--out file.md` to write to a custom location
-- Add statistics: hours per major area (requires time tracking integration)
-## Dependency manifest (transplant this script by copying)
+- 加 `--feishu` 模式直接发到飞书 webhook
+- 加 `--out file.md` 写到自定义位置
+- 加统计：每个大类的工时（需要时间追踪集成）
 
-`weekly_report.bat` is a thin wrapper; the real work is done by the companion
-`weekly_report.ps1` in the **same folder**. Both files must travel together,
-along with the env loader and project config.
+## 依赖清单（复制此脚本时一起搬）
 
-| Slot | Source in this repo | Runtime path in target project |
+`weekly_report.bat` 是薄包装；真活是同目录的 `weekly_report.ps1`。两个文件要一起走。
+
+| 槽位 | 仓库内源 | 目标项目中的运行时路径 |
 |---|---|---|
-| Entry script | `02_Template_Management/weekly_report_bat/weekly_report.bat` | `<PROJECT_ROOT>\.scripts\weekly_report.bat` |
-| Companion worker (REQUIRED) | `02_Template_Management/weekly_report_bat/weekly_report.ps1` | `<PROJECT_ROOT>\.scripts\weekly_report.ps1` |
-| Env loader (REQUIRED) | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
-| Project config (REQUIRED) | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
-| Input data | `.scripts\reports\daily\YYYY-MM-DD.md` | (produced by `daily_report.bat`) |
+| 入口脚本 | `02_Template_Management/weekly_report_bat/weekly_report.bat` | `<PROJECT_ROOT>\.scripts\weekly_report.bat` |
+| 配套 worker（必填） | `02_Template_Management/weekly_report_bat/weekly_report.ps1` | `<PROJECT_ROOT>\.scripts\weekly_report.ps1` |
+| env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 项目配置（必填） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
+| 输入数据 | `.scripts\reports\daily\YYYY-MM-DD.md` | （由 `daily_report.bat` 产生） |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| PowerShell | 5.1+ on Windows (`$PSVersionTable.PSVersion`) | Runs the companion `.ps1` |
-| `codex` CLI | Optional; needed unless `--no-codex` is passed | Synthesizes the weekly summary |
-| `cmd.exe` | Windows default | Script host |
+| PowerShell | 5.1+ on Windows（`$PSVersionTable.PSVersion`） | 跑配套 `.ps1` |
+| `codex` CLI | 可选；除非传 `--no-codex` | 合成周报摘要 |
+| `cmd.exe` | Windows 默认 | 脚本宿主 |
 
-**Transplant command (cmd, run from the new project root)**
+**移植命令（cmd，在新项目根跑）**
 
 ```bat
 mkdir .scripts\lib 2>nul
@@ -146,18 +129,17 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Li
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat"  .scripts\project.env.bat
 ```
 
-## Transplant checklist
+## 移植后验证
 
 ```bat
-test -f .scripts\weekly_report.bat   REM wrapper exists
-test -f .scripts\weekly_report.ps1   REM companion exists; same folder as wrapper
-test -f .scripts\lib\common.bat      REM env loader exists
-test -f .scripts\project.env.bat     REM project identity set
-.scripts\daily_report 2026-07-13     REM create at least one daily entry first
-.scripts\weekly_report --no-codex --from 2026-07-13 --to 2026-07-13   REM template path works
-.scripts\weekly_report --no-codex   REM default range (Mon-Sun) works
-dir .scripts\reports\weekly          REM output markdown was written
+test -f .scripts\weekly_report.bat   REM 包装存在
+test -f .scripts\weekly_report.ps1   REM 配套存在；同目录
+test -f .scripts\lib\common.bat      REM env loader 存在
+test -f .scripts\project.env.bat     REM 项目身份已设
+.scripts\daily_report 2026-07-13     REM 至少先造一份 daily
+.scripts\weekly_report --no-codex --from 2026-07-13 --to 2026-07-13   REM 模板路径能跑
+.scripts\weekly_report --no-codex   REM 默认范围（Mon-Sun）能跑
+dir .scripts\reports\weekly          REM 输出 markdown 已写
 ```
 
-See also: `daily_report.bat` (produces the input), `common.bat` (env loader),
-`monthly_report.bat` + `monthly_report.ps1` (next-step aggregation).
+见 `daily_report.bat`（产生输入数据）、`common.bat`（env loader）、`monthly_report.bat` + `monthly_report.ps1`（下一步聚合）。

@@ -1,43 +1,39 @@
-# AGENTS.md -- update_scripts.bat
+﻿# AGENTS.md — update_scripts.bat
 
-## What it does
+## 用途
 
-The core of the template-to-project sync. Detects which files in the template
-differ from those in a target project, optionally backs them up, and copies
-the new versions.
+模板到项目同步的核心。检测模板和目标项目之间哪些文件不一样，可选地备份，然后拷新版本过来。
 
-This is the **script that does the work**; the project''s `.scripts\update.bat`
-is a thin wrapper that calls this one.
+**真正干活的脚本**就是这个；项目里的 `.scripts\update.bat` 是调用它的薄包装。
 
-## How to call it
+## 调用方式
 
 ```bat
 C:\path\to\template\update_scripts.bat                 REM dry-run
 C:\path\to\template\update_scripts.bat --apply         REM apply
-C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI mode
+C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 ```
 
-Must be run from the **target project''s root directory** (uses `%CD%`).
+必须在**目标项目根目录**跑（用 `%CD%`）。
 
-## Inputs
+## 输入
 
-- Current working directory = target project root
-- `TEMPLATE_DIR` (set by the wrapper `update.bat`, or auto-detected to `%~dp0`)
+- 当前工作目录 = 目标项目根
+- `TEMPLATE_DIR`（由包装 `update.bat` 设置，或自动检测为 `%~dp0`）
 
-## Outputs
+## 输出
 
-- Console output showing `[SAME]`, `[DIFF]`, `[NEW]` status for each tracked file
-- `.scripts\backup\<TIMESTAMP>\` -- backup of files about to be overwritten
-- Updated files in `.scripts\`
+- 控制台显示每个被跟踪文件的 `[SAME]` / `[DIFF]` / `[NEW]` 状态
+- `.scripts\backup\<TIMESTAMP>\` — 即将被覆盖的文件的备份
+- `.scripts\` 里的文件被更新
 
-## Files managed (hard-coded explicit list)
+## 管理的文件（硬编码显式列表）
 
-| Template source | Project destination |
+| 模板源 | 项目目标 |
 |---|---|
 | `build.bat` | `.scripts\build.bat` |
+| `flash.bat` | `.scripts\flash.bat` |
 | `fix_build.bat` | `.scripts\fix_build.bat` |
-| `lib\common.bat` | `.scripts\lib\common.bat` |
-| `01_Build_Automation\flash_bat\flash.bat` | `.scripts\flash.bat` |
 | `lib\common.bat` | `.scripts\lib\common.bat` |
 | `daily_report_bat\daily_report.bat` | `.scripts\daily_report.bat` |
 | `weekly_report_bat\weekly_report.bat` | `.scripts\weekly_report.bat` |
@@ -45,55 +41,56 @@ Must be run from the **target project''s root directory** (uses `%CD%`).
 | `monthly_report_bat\monthly_report.bat` | `.scripts\monthly_report.bat` |
 | `monthly_report_bat\monthly_report.ps1` | `.scripts\monthly_report.ps1` |
 
-## Files PRESERVED (never touched)
+## 保留的文件（永不覆盖）
 
-- `.scripts\project.env.bat` (per-project config)
-- `.scripts\auto_build_watcher.ps1` (project-specific helpers)
-- Any other file in `.scripts\` not in the managed list
+- `.scripts\project.env.bat`（per-project 配置）
+- `.scripts\auto_build_watcher.ps1`（项目级 helper）
+- 任何 `.scripts\` 里不在管理清单的文件
 
-## Why an explicit file list?
+## 为什么要显式列文件清单？
 
-We do NOT scan the template directory because:
-- `for %%F in (...)` with `%%~pF` strips the drive letter, breaking `if` comparisons
-- Auto-discovery of nested files is fragile
-- A hard-coded list is auditable
+我们**不**扫模板目录，原因：
 
-## Adding a new file to the sync list
+- `for %%F in (...)` + `%%~pF` 会剥掉盘符，断 `if` 比较
+- 自动发现嵌套文件很脆弱
+- 硬编码清单可审计
 
-Open this script and find the four paired sections:
-1. Variable definitions: `set "FILE_NEW_SRC=..."` and `set "FILE_NEW_DST=..."`
-2. Scan phase: `call :CHECK_ONE "%FILE_NEW_SRC%" "%FILE_NEW_DST%" "new.bat"`
-3. Apply phase: `call :APPLY_ONE "%FILE_NEW_SRC%" "%FILE_NEW_DST%" "new.bat"`
-4. Backup phase: add an `if exist ... copy /Y ...` line
-5. Update this AGENTS.md `Files managed` table
+## 把新文件加到同步清单
 
-## Known issues
+打开本脚本，找这 4 对段：
 
-- Hash comparison uses a PowerShell helper (`lib\compare_hash.ps1`) which adds
-  startup latency (~200ms per file). Acceptable for ~8 files.
-- The `--no-backup` flag is dangerous in production. Use only in CI.
+1. 变量定义：`set "FILE_NEW_SRC=..."` 和 `set "FILE_NEW_DST=..."`
+2. 扫描段：`call :CHECK_ONE "%FILE_NEW_SRC%" "%FILE_NEW_DST%" "new.bat"`
+3. 应用段：`call :APPLY_ONE "%FILE_NEW_SRC%" "%FILE_NEW_DST%" "new.bat"`
+4. 备份段：加一行 `if exist ... copy /Y ...`
+5. 更新本 AGENTS.md 的 `管理的文件` 段
 
-## Future work
+## 已知问题
 
-- Support more files via a config file (e.g. `template_files.txt` listing what to sync)
-- Add `--diff` mode that prints `git diff`-style output for changes
-## Dependency manifest (transplant this script by copying)
+- 哈希比较走 PowerShell helper（`lib\compare_hash.ps1`），每次启动加 ~200ms 延迟。8 个文件可接受。
+- `--no-backup` 在生产环境危险。只在 CI 用。
 
-`update_scripts.bat` is the **template-to-project sync engine**. It reads
-exactly one helper (`compare_hash.ps1`) and the same 8 managed scripts that
-`new_project.bat` deploys.
+## 后续工作
 
-| Slot | Source in this repo | Runtime path (when called from the shared template) |
+- 通过配置文件支持更多文件（例如 `template_files.txt` 列出要同步什么）
+- 加 `--diff` 模式，打印 git-diff 风格的输出
+
+## 依赖清单（复制此脚本时一起搬）
+
+`update_scripts.bat` 是**模板到项目的同步引擎**。它恰好读一个 helper（`compare_hash.ps1`）和 `new_project.bat` 部署的同一份管理脚本。
+
+| 槽位 | 仓库内源 | 运行时路径（从共享模板调时） |
 |---|---|---|
-| Entry script | `02_Template_Management/update_scripts_bat/update_scripts.bat` | `<TEMPLATE_DIR>\update_scripts.bat` |
-| Hash helper (REQUIRED) | `03_Helper_Libraries/compare_hash_ps1/compare_hash.ps1` | `<TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1` (resolved by `%~dp0\..\..\...`) |
-| 8 managed source files (read via explicit list) | see table below | -- |
+| 入口脚本 | `02_Template_Management/update_scripts_bat/update_scripts.bat` | `<TEMPLATE_DIR>\update_scripts.bat` |
+| 哈希 helper（必填） | `03_Helper_Libraries/compare_hash_ps1/compare_hash.ps1` | `<TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1`（由 `%~dp0\..\..\...` 解析） |
+| 9 个管理源文件（按显式清单读） | 见下表 | -- |
 
-**Files this script reads from the template (per the script's own `%FILE_*_SRC%` variables)**
+**脚本读到的模板源（按脚本自身 `%FILE_*_SRC%` 变量）**
 
-| Template source path (resolved from `update_scripts.bat`'s folder) |
+| 模板源路径（从 `update_scripts.bat` 所在目录解析） |
 |---|
 | `..\..\01_Build_Automation\build_bat\build.bat` |
+| `..\..\01_Build_Automation\flash_bat\flash.bat` |
 | `..\..\01_Build_Automation\fix_build_bat\fix_build.bat` |
 | `..\..\03_Helper_Libraries\common_bat\common.bat` |
 | `..\daily_report_bat\daily_report.bat` |
@@ -102,46 +99,42 @@ exactly one helper (`compare_hash.ps1`) and the same 8 managed scripts that
 | `..\monthly_report_bat\monthly_report.bat` |
 | `..\monthly_report_bat\monthly_report.ps1` |
 
-**External tool dependencies**
+**外部工具依赖**
 
-| Tool | Version / how to verify | Used for |
+| 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
-| PowerShell | 5.1+ on Windows | Drives `compare_hash.ps1` |
-| `cmd.exe` | Windows default | Script host, `copy /Y`, `dir /b /od /a-d` |
+| PowerShell | 5.1+ on Windows | 调 `compare_hash.ps1` |
+| `cmd.exe` | Windows 默认 | 脚本宿主、`copy /Y`、`dir /b /od /a-d` |
 
-**Transplant command (cmd, from the machine that will own the shared template)**
+**移植命令（cmd，从将拥有共享模板的机器跑）**
 
 ```bat
-REM The entry script and its hash helper are the only files you need;
-REM the managed source files are read via relative paths, so they MUST
-REM stay in their repository folders (do NOT flatten them into a single dir).
+REM 入口脚本和它的哈希 helper 是你唯一需要的文件；
+REM 管理源文件按相对路径读，所以**必须**保留仓库目录结构（不要拍平到单层）。
 mkdir D:\my-template
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\02_Template_Management\update_scripts_bat\update_scripts.bat" D:\my-template\update_scripts.bat
-REM The hash helper MUST sit at the relative path the script expects:
+REM 哈希 helper 必须放在脚本预期的相对路径：
 mkdir D:\my-template\03_Helper_Libraries\compare_hash_ps1
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1" D:\my-template\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1
 ```
 
-If you mirror the full repo (`Copy-Item -Recurse`) instead, all relative paths
-resolve automatically -- this is the **preferred** transplant.
+如果镜像整个仓库（`Copy-Item -Recurse`），所有相对路径自动解析——这是**首选**移植方式。
 
-## Transplant checklist
+## 移植后验证
 
 ```bat
-REM 1. Both files present at the expected relative positions
+REM 1. 两个文件都在预期的相对位置
 dir <TEMPLATE_DIR>\update_scripts.bat
 dir <TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1
 
-REM 2. Run a dry-run against a scratch project
+REM 2. 在一个临时项目上跑 dry-run
 mkdir C:\sync-smoke
 cd C:\sync-smoke
 mkdir .scripts
-"<TEMPLATE_DIR>\update_scripts.bat"                  REM dry-run; expect SAME/DIFF/NEW per file
-"<TEMPLATE_DIR>\update_scripts.bat" --apply          REM copy into .scripts\
-dir .scripts                                          REM build.bat, fix_build.bat, etc. present
-dir .scripts\lib                                       REM common.bat present
+"<TEMPLATE_DIR>\update_scripts.bat"                  REM dry-run；每个文件应该有 SAME/DIFF/NEW
+"<TEMPLATE_DIR>\update_scripts.bat" --apply          REM 拷到 .scripts\
+dir .scripts                                          REM build.bat / fix_build.bat 等存在
+dir .scripts\lib                                       REM common.bat 存在
 ```
 
-See also: `compare_hash.ps1` (helper called via `powershell`), `update.bat`
-(thin wrapper that points at this script), `new_project.bat` (uses the same
-managed file list).
+见 `compare_hash.ps1`（被 `powershell` 调的 helper）、`update.bat`（指向本脚本的薄包装）、`new_project.bat`（用同一份管理文件清单）。

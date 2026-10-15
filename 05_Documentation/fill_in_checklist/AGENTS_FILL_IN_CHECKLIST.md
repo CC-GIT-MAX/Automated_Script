@@ -148,3 +148,42 @@
 **配套文件**：
 - `outputs/AGENTS.md` — 待填空的主文件
 - `outputs/codex_prompt_library.md` — 提示词速查手册
+
+## B++ 想让 codex 接管整条流程
+
+如果你希望"说一句需求 → codex 改代码 + 编译 + 烧录 + RTT 验证 + 报告"自动跑完，按下面 4 步启用。
+
+### 1. 在项目根建 `.codex/AGENTS.md`，把 master prompt 贴到顶部
+
+```powershell
+ni -ItemType Directory -Force -Path .codex | Out-Null
+ni -ItemType File -Force -Path .codex\AGENTS.md | Out-Null
+```
+
+把 `codex_prompt_library.md` 的 `## 12. 端到端自驱工作流` 整段（12.1 SOP + 12.2 硬约束）粘到 `.codex\AGENTS.md` 顶部。**不要**删硬约束、不要改 SOP 顺序。
+
+如果你的项目里还没有 §12 那一节，先去 `Automated_Script_Summary` 仓库 pull 最新，或者拷贝现成的 `codex_prompt_library.md` 第 5 章内对应段。
+
+### 2. 替换 RTT stub（仅当你要看 RTT Viewer 输出时）
+
+项目里默认是 `rtt\segger_rtt_stub.{h,c}`，RTT Viewer 看不到任何东西。要看真实日志就先按 [烧录与 RTT 观察](../operation_guides/11-flash.md) §"一次性配置 / 2. 决定是否走真实 RTT Viewer" 把官方 RTT 覆盖 stub。
+
+### 3. 跑一次手工 baseline
+
+```powershell
+.\.scripts\build.bat build          # 期望 0
+.\.scripts\flash.bat --verify       # 期望 0
+```
+
+如果哪一步不返回 0，先按 [IAR 自动编译](../operation_guides/03-build.md) / [烧录与 RTT 观察](../operation_guides/11-flash.md) 修好再让 codex 接管。
+
+### 4. 跟 codex 明确"提交"触发条件
+
+codex 默认**不** commit / push。等你看完报告（build 0、flash 0、RTT 输出符合预期）后，**显式说**"提交"或"commit"，codex 才会跑 `git add` + `git commit`。这条来自根 `AGENTS.md` 的 `codex 自驱工作流禁止条款（硬约束）`。
+
+### 验收
+
+在 codex 会话里说一句"加 UART DMA 接收 256 字节双缓冲"，codex 应自主跑完 5 步：读 `project.env.bat` → 列 3-7 个子任务 → 单 cycle 改 1 文件 → 调 `build.bat` → 失败时调 `fix_build.bat` → 成功时调 `flash.bat --verify` → 把摘要追加到 `.scripts\reports\daily\<今天>.md`。全程不 commit / push。
+
+如果没按预期走，参考 [自驱工作流](B++ 的故障排查) 段，或根 `AGENTS.md` 顶部加一条"硬约束"，让 codex 重新读 `.codex\AGENTS.md` 后再试。
+

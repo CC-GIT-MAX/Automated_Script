@@ -15,6 +15,7 @@
 9. [保存代码后自动编译](09-auto-build-watcher.md)
 10. [内部辅助脚本](10-helper-scripts.md)
 11. [烧录与 RTT 观察](11-flash.md)
+12. [自驱工作流](12-self-driven-flow.md)
 
 ## 脚本运行位置
 

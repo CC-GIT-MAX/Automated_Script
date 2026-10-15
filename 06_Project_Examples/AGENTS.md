@@ -1,29 +1,39 @@
-# AGENTS.md -- 06_Project_Examples
+﻿# AGENTS.md — 06_Project_Examples
 
-This folder shows what a **fully set up** project looks like after running
-`new_project.bat` and filling in the configuration.
+这个目录展示了一个跑过 `new_project.bat` 并填好配置的**完整可参考项目**长什么样。
 
-## Subfolders
+## 子目录
 
-- `YTM32B1MD1_FlexCAN/` -- Yuntu Microelectronics YTM32B1MD1, FlexCAN Wakeup
-  Demo. The reference project used to develop and test all scripts.
+- `YTM32B1MD1_FlexCAN/` — Yuntu Microelectronics YTM32B1MD1，FlexCAN Wakeup Demo。仓库所有脚本的 reference project。
 
-## How to use these examples
+## 怎么用这些样例
 
-- Compare your project to this one to see if all files are in place
-- Use as a sanity check: does the layout match? Are the env variables set?
-- When reporting a bug, mention which example project reproduces it
+- 跟你的项目比一比，看所有文件是否齐
+- 当 sanity check：layout 对吗？env 变量填了吗？
+- 报 bug 时指明用哪个样例项目能复现
 
-## Files in the example
+## 样例里的文件
 
 ```
 YTM32B1MD1_FlexCAN/
-|-- build.bat              # copy of template
-|-- fix_build.bat          # copy of template
-|-- project.env.bat        # actual config (YTM32 paths)
+|-- build.bat              # 模板的副本
+|-- fix_build.bat          # 模板的副本
+|-- flash.bat              # 模板的副本
+|-- project.env.bat        # 实际配置（YTM32 路径）
 `-- lib/
-    `-- common.bat         # copy of template
+    `-- common.bat         # 模板的副本
 ```
 
-This is the **minimum** set. A real project also has `AGENTS.md` and
-`build_logs/` (created on first build).
+这是**最小**集合。实际项目还会有 `AGENTS.md` 和首次构建时创建的 `build_logs/`。
+
+## 与 codex 自驱工作流的关系
+
+本目录是 `new_project.bat` 给**新项目**拷贝 `project.env.bat` 时用的人工参考；它**不**是 codex 自驱工作流的"功能参考库"。
+
+codex 在自驱流程中不会读这个目录，也不会从这里取任何"成熟实现"做模板——这一点由 `codex_prompt_library.md` §12 + `05_Documentation/operation_guides/12-self-driven-flow.md` 共同保证。
+
+如果你想给 codex 提供参考实现，**在用户的实际需求里贴 URL**，或者在项目根 `.codex/AGENTS.md` 里加一段"参考项目"清单。本目录保持"部署参考"角色，不与"功能参考"混淆。
+
+## 加新示例的流程
+
+见 `_index.md` 的"如何加新示例"小节。提交时人工审，AGENTS.md 不要混入"功能参考"。

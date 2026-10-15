@@ -1,57 +1,39 @@
-# AGENTS.md -- 05_Documentation/templates
+﻿# AGENTS.md — 05_Documentation/templates
 
-> Per-project source templates that `new_project.bat` copies into the
-> target project. Treat the templates as **read-only source** here; user
-> edits happen in the project copy, not in this repository.
+> per-project 源码模板，由 `new_project.bat` 拷到目标项目。**这里**的模板是只读源；用户编辑发生在项目里的副本，不在仓库里改。
 
-## What lives here
+## 里面有什么
 
-| File / folder | Role |
+| 文件 / 文件夹 | 角色 |
 |---|---|
-| `app_rtt_log.h`           | Unified logging API used by project code. The whole API compiles to a no-op when `RTT_LOG_ENABLE` is 0. |
-| `rtt/segger_rtt_stub.h`   | API surface mirroring the official SEGGER_RTT.h; what project code actually links against. |
-| `rtt/segger_rtt_stub.c`   | Placeholder implementation that writes to a static ring buffer. **Not visible in RTT Viewer.** Swap with the official SEGGER_RTT release to make it visible. |
-| `rtt/rtt_config.h.example`| Rename to `rtt_config.h` in the project copy; tune buffer size and `RTT_LOG_ENABLE`. |
+| `app_rtt_log.h`           | 统一日志 API，供项目代码使用。`RTT_LOG_ENABLE=0` 时整段 no-op |
+| `rtt/segger_rtt_stub.h`   | API 表面与官方 SEGGER_RTT.h 对齐；项目代码链的就是它 |
+| `rtt/segger_rtt_stub.c`   | 占位实现，把日志写进静态环形 buffer。**RTT Viewer 看不到。** 换官方 SEGGER_RTT 才有 RTT Viewer |
+| `rtt/rtt_config.h.example`| 项目里改名成 `rtt_config.h`；调 buffer 大小与 `RTT_LOG_ENABLE` |
 
-## How the RTT stack is wired
+## RTT 调用链怎么连的
 
-1. The project copy of `app_rtt_log.h` is `#include`d wherever logging is needed.
-2. `app_rtt_log.h` resolves through `rtt/segger_rtt_stub.h` to find
-   `SEGGER_RTT_Init / _printf / _Write`. These symbols exist whether the
-   implementation is the stub or the official release.
-3. `app_rtt_log_init()` is called once from `main()` before any RTT_LOG_*
-   macro is used.
-4. The stub's debug output is observable via `segger_rtt_stub_read()` -- a
-   convenience hook for unit tests. The official release ignores this hook
-   and uses RTT Viewer instead.
-5. Switching to real RTT Viewer output = replace the two
-   `rtt/segger_rtt_stub.{h,c}` files with the official SEGGER_RTT release.
-   Nothing else in the project needs to change.
+1. 项目里的 `app_rtt_log.h` 在需要打印的地方 `#include`。
+2. `app_rtt_log.h` 通过 `rtt/segger_rtt_stub.h` 找到 `SEGGER_RTT_Init / _printf / _Write`。这些符号在 stub 和官方实现下都存在。
+3. 任何 `RTT_LOG_*` 宏被调之前，先在 `main()` 里调一次 `app_rtt_log_init()`。
+4. stub 的输出可以用 `segger_rtt_stub_read()` 读出（单元测试便利）。官方实现忽略这个钩子，输出走 RTT Viewer。
+5. 切到真实 RTT Viewer = 把 `rtt/segger_rtt_stub.{h,c}` 替换成官方 SEGGER_RTT。项目代码**不用动**。
 
-## When to update these templates
+## 何时更新这些模板
 
-- The default `RTT_LOG_ENABLE` value should match the team-wide policy. We
-  default to 1 (RTT_LOG_* calls compile, even with the stub).
-- When adding a new log macro (e.g. `RTT_LOG_D` for "debug"), update
-  `app_rtt_log.h` only; the stub provides a generic `SEGGER_RTT_printf`
-  that accepts format strings.
-- If the stub behavior changes (e.g. switch to a no-op stub for default
-  builds), update `segger_rtt_stub.c` and document it here.
+- `RTT_LOG_ENABLE` 默认值应匹配团队规约。仓库默认 1（即使 stub 也保留 `RTT_LOG_*` 调用）。
+- 加新日志宏（比如 `RTT_LOG_D` debug 版），只改 `app_rtt_log.h`；stub 用通用的 `SEGGER_RTT_printf` 接受格式串。
+- stub 行为变了（比如改成纯 no-op），改 `segger_rtt_stub.c` 并在这里文档化。
 
-## RTT_LOG_ENABLE -- the switch
+## RTT_LOG_ENABLE —— 开关
 
-`RTT_LOG_ENABLE` is declared in `rtt/rtt_config.h` (project copy of the
-`.example` template) and defaults to 1.
+`RTT_LOG_ENABLE` 在 `rtt/rtt_config.h`（项目里的 `.example` 副本）里声明，默认 1。
 
-- When 0, **every** `RTT_LOG_*` call becomes a `do { } while (0)`. Output
-  instructions vanish from the binary, no extra RAM is reserved, and the
-  stub is not pulled into linking.
-- When 1, output goes to whatever `SEGGER_RTT_printf` resolves to: the
-  in-tree stub (ring buffer, observable via `segger_rtt_stub_read`) or the
-  official SEGGER_RTT (J-Link RTT Viewer).
+- 等于 0 时，**所有** `RTT_LOG_*` 变成 `do { } while (0)`。输出指令从 binary 里消失，不占 RAM，stub 也不会被链入。
+- 等于 1 时，输出走 `SEGGER_RTT_printf` 解析到的实现：本仓库的 stub（环形 buffer，通过 `segger_rtt_stub_read` 读出）或官方 SEGGER_RTT（J-Link RTT Viewer）。
 
-## When RTT_LOG_ENABLE should be 0
+## 何时把 RTT_LOG_ENABLE 设成 0
 
-- Ship / release builds (no debug channel).
-- Production binaries that must not leak buffer pointers or sizes.
-- Benchmarks where you do not want the print path to perturb timing.
+- 出厂 / 量产（不要 debug 通道）
+- 量产 binary 不能泄 buffer 指针或大小
+- 性能基准测试，不要让打印路径扰动时序
