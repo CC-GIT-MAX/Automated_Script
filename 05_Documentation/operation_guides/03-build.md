@@ -50,6 +50,20 @@ Get-ChildItem .\build_logs\*.log | Sort-Object LastWriteTime -Descending | Selec
 - Configuration 错误：回到[项目参数配置](02-project-config.md)。
 - 编译错误需要自动处理：继续阅读[Codex 自动修复](04-fix-build.md)。
 
+## 进阶：build 后接 flash（`build.bat flash`）
+
+`build.bat` 增加了一个 `flash` 子命令，效果是：「先跑 `build.bat build`，退出码为 0 才调 `.scripts\flash.bat`；任何一步失败，退出码就是那一步的退出码，不出现前面的成功掩盖后面的失败」。完整的烧录与 RTT 准备在 [烧录与 RTT 观察](11-flash.md) 里讲。
+
+```powershell
+.scripts\build.bat flash           # build 成功后自动调 flash.bat
+.scripts\build.bat build           # 单独跑
+.scripts\flash.bat --verify        # 单独跑烧录 + verify
+```
+
+`flash.bat` 自身不会主动编译镜像——它假设你（或 `build.bat flash`）刚刚成功编译过了。这条设计是怕无意中用上一份过期镜像覆盖 Flash。
+
+如果你的项目还没有 `flash.bat`，先跑一次 `update_scripts.bat --apply` 把它装上，或者从[烧录与 RTT 观察](11-flash.md)的「依赖文件清单与移植」段手动复制。
+
 ## 依赖文件清单与移植
 
 要在一个新项目中使用 `build.bat`，复制下列三个文件即可形成一个最小可用包：

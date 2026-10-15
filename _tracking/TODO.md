@@ -5,7 +5,11 @@
 
 ## P0 -- Critical (do these first)
 
-- [ ] **Test the full new-project workflow on a second real project.**
+- [ ] **Validate `build.bat flash` end-to-end on a second real IAR project** (not the YTM32B1MD1_FlexCAN reference). Confirm: `flash.bat` writes the expected image, `--verify` returns 0, `flash_logs/flash_*.log` contains `Verification successful`, and the per-project `.scripts\update.bat --apply` does not delete `flash.bat` on first run. Owner: TBD, est. 2 hours.
+
+- [ ] **Confirm RTT Viewer sees project output in a real session.** Drop the official SEGGER_RTT release into `rtt/`, rebuild with `RTT_LOG_ENABLE=1`, open JLinkRTTViewer, run `.scripts\build.bat flash`, and verify the channel-0 buffer scrolls. Owner: TBD, est. 2 hours.
+
+- [ ] **Decide whether to extend `fix_build.bat` and `auto_build_watcher.ps1` to the flash step.** Currently both stop after `build.bat build` succeeds; the new `flash.bat` is invoked manually or via `build.bat flash`. If a project watches flash results, the prompt and exit-code plumbing need a planned extension. Owner: TBD, est. 1 hour.
   Currently only tested on YTM32B1MD1 FlexCAN. Need to verify it works on
   a project with a different layout (e.g. STM32CubeMX-generated, or Keil MDK).
   -- Owner: TBD, est. 2 hours

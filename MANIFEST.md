@@ -21,6 +21,8 @@
 | `build_bat/AGENTS.md` | build.bat manual |
 | `fix_build_bat/fix_build.bat` | Compile-fix auto loop |
 | `fix_build_bat/AGENTS.md` | fix_build.bat manual |
+| `flash_bat/flash.bat` | Flash IAR image to chip via JLink.exe, capture log |
+| `flash_bat/AGENTS.md` | flash.bat manual |
 
 ## 02_Template_Management/
 
@@ -58,6 +60,12 @@
 | `README_md/README.md` | User-facing quick start |
 | `codex_prompt_library/codex_prompt_library.md` | All Codex prompts |
 | `fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md` | New-project setup checklist |
+| `templates/app_rtt_log.h` | Per-project unified logging API (RTT_LOG_* macros) |
+| `templates/rtt/segger_rtt_stub.h` | RTT stub header mirroring SEGGER_RTT API |
+| `templates/rtt/segger_rtt_stub.c` | RTT stub implementation (swap for official SEGGER_RTT) |
+| `templates/rtt/rtt_config.h.example` | Project-local RTT configuration template |
+| `templates/AGENTS.md` | templates folder manual |
+| `operation_guides/11-flash.md` | Flash + JLink RTT Viewer operating procedure |
 
 ## 06_Project_Examples/
 
@@ -66,6 +74,7 @@
 | `AGENTS.md` | Overview of the examples folder |
 | `YTM32B1MD1_FlexCAN/build.bat` | Example project''s build.bat |
 | `YTM32B1MD1_FlexCAN/fix_build.bat` | Example project''s fix_build.bat |
+| `YTM32B1MD1_FlexCAN/flash.bat` | Example project''s flash.bat |
 | `YTM32B1MD1_FlexCAN/project.env.bat` | Example project''s env config |
 | `YTM32B1MD1_FlexCAN/lib/common.bat` | Example project''s common.bat |
 
@@ -83,9 +92,9 @@
 
 ## Total file counts
 
-- Scripts: 8 (across build/template/helper/watcher)
-- AGENTS.md files: 13 (1 root + 8 per-script + 3 category + 1 doc)
-- Documentation: 4 (README, AGENTS template, prompt library, fill-in checklist)
+- Scripts: 9 (across build/template/helper/watcher; new flash_bat in 01_Build_Automation)
+- AGENTS.md files: 15 (1 root + 9 per-script + 3 category + 2 doc; new flash_bat and templates)
+- Documentation: 4 (README, AGENTS template, prompt library, fill-in checklist) plus the new per-project RTT templates under `05_Documentation/templates/`
 - Tracking: 3 (TODO, IMPROVEMENTS, CHANGELOG)
 ## Operation Guides
 

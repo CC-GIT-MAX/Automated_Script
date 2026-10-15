@@ -259,3 +259,45 @@ When a new pitfall is found:
    issue is script-specific.
 3. Add a dated summary to `CHANGELOG.md`.
 4. Add follow-up work to `TODO.md` if the prevention is not yet automated.
+
+## 13. SEGGER_RTT Stub in `05_Documentation/templates` Does Not Talk RTT Protocol
+
+- **Symptom**: project sources call `RTT_LOG(...)` (or `SEGGER_RTT_printf(0, ...)`),
+  the image builds and downloads to the chip, but `JLinkRTTViewer.exe` shows a blank
+  buffer ("No RTT block found" or just empty). Unit tests that call
+  `segger_rtt_stub_read()` may even succeed, suggesting all is well.
+- **Root cause**: `05_Documentation/templates/rtt/segger_rtt_stub.{h,c}` is a
+  **placeholder** implementation provided so the API surface is linkable on hosts
+  without J-Link. It writes into an in-process ring buffer and is *never* intended
+  to satisfy the SEGGER RTT control-block protocol that JLink RTT Viewer expects.
+  Keeping the stub makes local `printf`-style tracing usable, but live RTT inspection
+  in the JLink tool will always fail until the stub is replaced.
+- **Prevention**:
+  - Treat `segger_rtt_stub.{h,c}` as scaffolding: replace these two files with the
+    official `SEGGER_RTT.{h,c}` from J-Link `Samples\RTT` or
+    https://github.com/SEGGERMicro/RTT/releases (matching license shipped with your
+    J-Link install) before relying on live RTT output.
+  - Verify the swap by running a debug build with `RTT_LOG_ENABLE=1` and asserting
+    that the first four bytes after the compile of `SEGGER_RTT_Init()` form
+    `"SEGGER RTT"` at address `0x20000000`-ish (the official implementation prints
+    that block in `_SEGGER_RTT.aInit[0]`; the stub has no such struct).
+  - When the official implementation is in place, any project-side log call must
+    use channel 0 (default). Channel 1+ only work after also configuring
+    `SEGGER_RTT_ConfigUpBuffer` in `main()`.
+- **Safe pattern**:
+  1. Build with the stub: project compiles, `RTT_LOG("boot")` shows in
+     `segger_rtt_stub_read()` drain, RTT Viewer shows nothing -- this is *expected*.
+  2. Drop official `SEGGER_RTT.h` / `SEGGER_RTT.c` into the project's `rtt/`
+     folder, overwriting the stub.
+  3. Rebuild without changing `RTT_LOG_ENABLE` or source-level code. JLink RTT Viewer
+     now sees the same `RTT_LOG("boot")` message -- if it doesn't, check
+     `JLINK_DEVICE` and connection speed (`JLINK_SPEED=4000` is too aggressive for
+     some MCUs under SWD).
+- **Files in this repo** that intentionally ship as stubs:
+  `05_Documentation/templates/rtt/segger_rtt_stub.h`,
+  `05_Documentation/templates/rtt/segger_rtt_stub.c`,
+  plus `app_rtt_log.h` whose comments point users to the swap procedure.
+- **Documentation cross-link**: `05_Documentation/operation_guides/11-flash.md`
+  section "## 一次性配置 / 2. 决定是否走真实 RTT Viewer" walks the operator through
+  the drop-in. `05_Documentation/templates/AGENTS.md` explains the API contract.
+

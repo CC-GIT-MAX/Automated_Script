@@ -14,6 +14,7 @@
 8. [更新与回滚](08-update-scripts.md)
 9. [保存代码后自动编译](09-auto-build-watcher.md)
 10. [内部辅助脚本](10-helper-scripts.md)
+11. [烧录与 RTT 观察](11-flash.md)
 
 ## 脚本运行位置
 
@@ -34,6 +35,10 @@ cd "D:\working_file\MyProject"
 
 # 记录当天工作
 .\.scripts\daily_report.bat --append "Completed CAN wake-up validation"
+
+# 烧录验证（一旦烧通了就常驻 RTT Viewer 看日志）
+.\.scripts\build.bat flash                 # 编译+烧录
+.\.scripts\flash.bat --verify              # 单独验证当前镜像
 
 # 周五生成周报
 .\.scripts\weekly_report.bat
@@ -61,4 +66,4 @@ Copy-Item -Path "D:\working_file\WorkSpace\scripts\Automated_Script_Summary" `
           -Destination "<NEW_TEMPLATE_DIR>\" -Recurse -Force
 ```
 
-然后在新机器上执行 `new_project.bat`，把整栈部署到目标项目。
+然后在新机器上执行 `new_project.bat`，把整栈（含 flash.bat 与 `05_Documentation\templates\rtt\` 的 RTT 模板）部署到目标项目。

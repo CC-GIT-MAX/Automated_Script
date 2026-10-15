@@ -66,6 +66,34 @@ IAR 链接报以下错误：
 - 中断函数未声明
 
 请先 grep 排查重复符号，告诉我哪些是同一函数在多个文件定义。
+
+### 1.4 烧录错误修复（含 RTT 校验）
+
+```
+运行以下命令把镜像烧到芯片，并在 RTT Viewer 观察运行日志：
+
+```powershell
+cd "$PROJECT_ROOT"
+.\.scripts\build.bat build
+.\.scripts\build.bat flash --verify        # 等价于 build 成功 + flash + verify
+```
+
+如果烧录失败或者 RTT 输出和预期不符，Codex 需要在两个文件之间反复比对：
+
+```
+1. 读 $LOG_DIR/build_<ts>.log 和 flash_logs/flash_<ts>.log，挑出第一个非 0 退出的步骤
+2. 如果是 JLink 报错，重点核对 JLINK_DEVICE / JLINK_IF / JLINK_SPEED 是否与板子匹配
+3. 如果是 RTT 没输出，先确认项目代码用了 app_rtt_log.h 里的 RTT_LOG_* 宏且 RTT_LOG_ENABLE=1，
+   再确认 SEGGER_RTT 协议栈不是 stub（占位 stub 不会和 RTT Viewer 通信）
+4. 修改源码时只能动 *.c / *.h（启动文件、链接脚本、IAR 工程文件禁止动），
+   一次最多改 1 个文件，烧完一次就再观察 RTT 输出
+
+约束：
+- 不修改 project.env.bat 里 JLINK_DEVICE / JLINK_BIN 的现有值（必须核对，否则可能烧错芯片）
+- 不要替我升级 JLink 驱动
+- 不要把 RTT Viewer / JLink Commander 脚本加进代码库
+```
+
 ```
 
 ---
@@ -82,7 +110,11 @@ IAR 链接报以下错误：
 - 固件版本：[git commit hash]
 - 编译时间：[build.log 中的时间]
 
-【日志类型】UART 串口 / J-Link RTT / SEGGER RTT
+【日志类型】从下面选一个：
+    - UART 串口（115200/8N1，TX pin = <脚位>）
+    - J-Link RTT Viewer（设备通过 JLink.exe 连接，buffer 上行通道号 = 0）
+    - 半主机 / OpenOCD semihosting（IDE 下断点观察）
+    - 当前仓库项目用 SEGGER_RTT stub 写日志时，RTT Viewer **看不到**，要先把 rtt/segger_rtt_stub.{h,c} 换成 SEGGER 官方实现才能用 J-Link RTT Viewer 选项
 
 【预期行为】
 [描述正常应该发生什么]

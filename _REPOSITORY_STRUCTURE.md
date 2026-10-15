@@ -36,6 +36,7 @@ Automated_Script_Summary/
 | # | Folder | Contains | Examples |
 |---|---|---|---|
 | 01 | `01_Build_Automation/` | Scripts that wrap a build tool | `build.bat`, `fix_build.bat` |
+| 01 | `01_Build_Automation/flash_bat/` | Flash to chip via JLink.exe (post-build) | `flash.bat` |
 | 02 | `02_Template_Management/` | Bootstrap and sync scripts | `new_project.bat`, `update_scripts.bat` |
 | 03 | `03_Helper_Libraries/` | Shared helpers used by other scripts | `common.bat`, `compare_hash.ps1` |
 | 04 | `04_File_Watcher/` | File-system event handlers | `auto_build_watcher.ps1` |
@@ -235,6 +236,7 @@ I want to add documentation (AGENTS.md, README, etc.). Where does it go?
 - **DON''T** skip writing the per-script `AGENTS.md` -- the future you will forget what the script does
 - **DON''T** add files at the repo root unless they apply to the whole repo
 - **DON''T** rename or move existing scripts without a CHANGELOG entry (breaks downstream users)
+- **For flash to a chip** add a wrapper to `01_Build_Automation/<flash_bat>/<flash>.bat` (the script that calls `JLink.exe`), then add the same file to the copy lists in `new_project_bat` and `update_scripts_bat`. The per-project `.scripts\flash.bat` paired with `build.bat flash` is the canonical place; `flash.bat` does NOT call `build.bat` itself.
 
 ---
 

@@ -25,6 +25,13 @@
 | 第 45-50 行 "必须定义的宏" | 仍是 `USE_HAL_DRIVER` / `STM32F407xx` | 改成 YTM32 实际宏，例如 `YTM32B1MD14` / `__YTM32__` / FPU 相关宏 | IAR 工程 Options → C/C++ Compiler → Defined Symbols |
 | 第 53-56 行 "包含路径" | 仍按 STM32 习惯写 | 改成 YTM32 实际路径：厂商 SDK 路径、YTM32 标准库路径、FreeRTOS 实际路径 | IAR 工程 Options → C/C++ Compiler → Include Paths |
 
+### B+. 烧录与 RTT（影响 `flash.bat` 是不是能跑通）
+
+| 当前占位 | 替换为 |
+|---|---|
+| 仓库默认的 RTT 实现 = 占位 stub，**RTT Viewer 看不到任何东西** | 从 JLink 安装目录 `Samples\RTT` 或 SEGGER 官方仓库下载官方 `SEGGER_RTT.{h,c}`，替换项目里 `rtt/segger_rtt_stub.{h,c}` 两个 stub 文件。具体步骤写在 [烧录与 RTT 观察](../operation_guides/11-flash.md) |
+| `RTT_LOG_ENABLE` 默认 1（启用 RTT_LOG_* 宏）| 如不要 RTT 通道，改为 0；量产 release 强烈建议改为 0 |
+
 **为什么先做这个**：这些字段决定 Codex 能不能正确解析 `#include`、能不能调用对的工具链。先把它填对，Codex 修编译错误才有意义。
 
 ---

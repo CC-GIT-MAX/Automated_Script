@@ -25,6 +25,8 @@ set "SCRIPTS_DIR=%PROJECT_ROOT%\.scripts"
 REM ---- Define the explicit file list before validating paths ----
 set "FILE_BUILD_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\build_bat\build.bat"
 set "FILE_BUILD_DST=%SCRIPTS_DIR%\build.bat"
+set "FILE_FLASH_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\flash_bat\flash.bat"
+set "FILE_FLASH_DST=%SCRIPTS_DIR%\flash.bat"
 set "FILE_FIX_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\fix_build_bat\fix_build.bat"
 set "FILE_FIX_DST=%SCRIPTS_DIR%\fix_build.bat"
 set "FILE_COMMON_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\common_bat\common.bat"
@@ -77,6 +79,7 @@ set "CHANGE_COUNT=0"
 set "NEW_COUNT=0"
 echo Scanning for differences...
 call :CHECK_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
+call :CHECK_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
 call :CHECK_ONE "%FILE_FIX_SRC%" "%FILE_FIX_DST%" "fix_build.bat"
 call :CHECK_ONE "%FILE_COMMON_SRC%" "%FILE_COMMON_DST%" "lib\common.bat"
 call :CHECK_ONE "%FILE_DAILY_SRC%" "%FILE_DAILY_DST%" "daily_report.bat"
@@ -109,6 +112,7 @@ if %DO_BACKUP%==1 (
     if not exist "!BACKUP_DIR!\lib" mkdir "!BACKUP_DIR!\lib"
     echo Backing up current scripts to .scripts\backup\!TS!\ ...
     if exist "%FILE_BUILD_DST%" copy /Y "%FILE_BUILD_DST%" "!BACKUP_DIR!\build.bat" > nul
+    if exist "%FILE_FLASH_DST%" copy /Y "%FILE_FLASH_DST%" "!BACKUP_DIR!\flash.bat" > nul
     if exist "%FILE_FIX_DST%" copy /Y "%FILE_FIX_DST%" "!BACKUP_DIR!\fix_build.bat" > nul
     if exist "%FILE_COMMON_DST%" copy /Y "%FILE_COMMON_DST%" "!BACKUP_DIR!\lib\common.bat" > nul
     if exist "%FILE_DAILY_DST%" copy /Y "%FILE_DAILY_DST%" "!BACKUP_DIR!\daily_report.bat" > nul
@@ -121,6 +125,7 @@ if %DO_BACKUP%==1 (
 
 echo Applying changes...
 call :APPLY_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
+call :APPLY_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
 call :APPLY_ONE "%FILE_FIX_SRC%" "%FILE_FIX_DST%" "fix_build.bat"
 call :APPLY_ONE "%FILE_COMMON_SRC%" "%FILE_COMMON_DST%" "lib\common.bat"
 call :APPLY_ONE "%FILE_DAILY_SRC%" "%FILE_DAILY_DST%" "daily_report.bat"

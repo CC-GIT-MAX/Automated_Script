@@ -5,6 +5,16 @@
 Wraps `iarbuild` to compile an IAR project. Captures stdout+stderr to a
 timestamped log file under `build_logs/`. Returns IAR's exit code.
 
+## Build + Flash chain
+
+`build.bat flash` is a thin orchestration over `build.bat build` and the sibling `flash.bat` script:
+
+1. run `build.bat build` (exit code stored in `%RC%`);
+2. if `%RC% == 0`, call `%~dp0flash.bat` and overwrite `%RC%` with its exit code;
+3. end with a single `endlocal & exit /b %RC%` -- whichever step last set it wins.
+
+This is the recommended entry point for projects that already have a configured `.scripts\flash.bat`. The chain never invokes `flash.bat` unless `build` succeeds; see [flash.bat AGENTS.md](../flash_bat/AGENTS.md) and [operation_guides/11-flash.md](../../05_Documentation/operation_guides/11-flash.md) for the full flash flow.
+
 ## How to call it
 
 From any project that has `.scripts\build.bat`:

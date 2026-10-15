@@ -37,6 +37,8 @@ Must be run from the **target project''s root directory** (uses `%CD%`).
 | `build.bat` | `.scripts\build.bat` |
 | `fix_build.bat` | `.scripts\fix_build.bat` |
 | `lib\common.bat` | `.scripts\lib\common.bat` |
+| `01_Build_Automation\flash_bat\flash.bat` | `.scripts\flash.bat` |
+| `lib\common.bat` | `.scripts\lib\common.bat` |
 | `daily_report_bat\daily_report.bat` | `.scripts\daily_report.bat` |
 | `weekly_report_bat\weekly_report.bat` | `.scripts\weekly_report.bat` |
 | `weekly_report_bat\weekly_report.ps1` | `.scripts\weekly_report.ps1` |

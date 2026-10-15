@@ -1,0 +1,26 @@
+/*
+ * rtt_config.h.example -- project-local RTT configuration template.
+ *
+ * Copy this file to rtt/rtt_config.h (no .example suffix) and adjust as
+ * needed for your MCU. When SEGGER_RTT is replaced by the official release,
+ * the macros below map onto the official configuration symbols.
+ */
+
+#ifndef RTT_CONFIG_H
+#define RTT_CONFIG_H
+
+/* Ring buffer used by the in-tree stub. Ignored when the official
+ * SEGGER_RTT release is swapped in (its own BUFFER_SIZE_*UP / _DOWN
+ * macros take over). Pick a power of two when swapping so the official
+ * implementation can use the fast mode. */
+#ifndef SEGGER_RTT_STUB_BUFFER_SIZE
+#define SEGGER_RTT_STUB_BUFFER_SIZE  1024u
+#endif
+
+/* Project identity, used by operation_guides and CI gates. Not consumed
+ * by any runtime code; safe to remove without rebuilding. */
+#ifndef RTT_LOG_ENABLE
+#define RTT_LOG_ENABLE  1
+#endif
+
+#endif /* RTT_CONFIG_H */
