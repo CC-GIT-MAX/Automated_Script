@@ -22,18 +22,22 @@
 
 | 变量 | 必填 | 默认 | 用途 |
 |---|---|---|---|
-| `JLINK_BIN` | 是 | - | `JLink.exe` 的绝对路径 |
+| `JLINK_BIN` | 是 | - | **J-Link Commander**（`JLink.exe`）的绝对路径 |
 | `JLINK_DEVICE` | 是 | - | J-Link device 名，例如 `YTM32B1MD1` |
 | `JLINK_IF` | 否 | `SWD` | 接口（`SWD` / `JTAG` / `FINE` / ...） |
 | `JLINK_SPEED` | 否 | `4000` | 接口速度，kHz |
 | `JLINK_FLASH_FILE` | 否 | `<IAR_PROJECT_SUBPATH>\<IAR_CONFIG>\Exe\<PROJECT_NAME><IAR_OUTPUT_EXT>` | 镜像路径覆盖，相对项目根 |
 | `IAR_OUTPUT_EXT` | 否 | `.out` | 镜像扩展名（`.hex` / `.elf` / `.bin` 等） |
 | `FLASH_LOG_DIR` | 否 | `flash_logs` | 写 `flash_*.log` 的目录 |
+| `KEEP_LOGS` | 否 | `5` | 日志目录保留几个文件（`0` = 全留） |
 
 ## 输出
 
 - `flash_logs\flash_<yyyyMMdd_HHmmss>.log` — 完整 JLink 会话日志
 - 退出码反映 JLink 结果，见下表
+
+烧录跑完后调 `.scripts\lib\prune_logs.ps1`，把 `flash_logs\flash_*.log` 里最旧的删掉，
+只留最新的 `KEEP_LOGS` 个。helper 不在时跳过清理，不影响烧录。
 
 ## 退出码
 
@@ -56,6 +60,8 @@ JLink.exe -device <JLINK_DEVICE> -if <JLINK_IF> -speed <JLINK_SPEED> ^
 ```
 
 Commander 文件每行一条命令：`connect`、`loadfile "<image>"`、可选 `verify`、可选 `r`、`exit`。这样不会有任何交互式 prompt，日志完整。
+
+**`JLINK_BIN` 必须指向 Commander，不能指向 J-Flash。** J-Flash（`JFlash.exe`）是另一个程序，命令行接口完全不同：它不认 `-autoconnect` / `-CommanderScript`，要用它得先做 `.jflash` 工程文件并换成 `-auto` 一套参数。J-Flash 的路径单独记在 `JLINK_JFLASH`，那个字段只用于人工烧录，脚本不调用。
 
 如果 `JLINK_FLASH_FILE` 为空，镜像自动发现于：
 
@@ -93,6 +99,7 @@ Commander 文件每行一条命令：`connect`、`loadfile "<image>"`、可选 `
 |---|---|---|
 | 入口脚本 | `01_Build_Automation/flash_bat/flash.bat` | `<PROJECT_ROOT>\.scripts\flash.bat` |
 | env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 日志清理 helper | `03_Helper_Libraries/prune_logs_ps1/prune_logs.ps1` | `<PROJECT_ROOT>\.scripts\lib\prune_logs.ps1` |
 | 项目配置（必填，要含 `JLINK_*`） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`（仅模板） | `<PROJECT_ROOT>\.scripts\project.env.bat` |
 | 烧录镜像的产出（必填） | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat`（先于 flash 跑） |
 | RTT sidecar（可选，推荐） | `05_Documentation/templates/app_rtt_log.h`、`rtt/*` | 项目内任意目录（放 RTT API 头与 stub） |

@@ -17,7 +17,7 @@ if errorlevel 1 exit /b 99
 
 | 变量 | 来源 | 默认 |
 |---|---|---|
-| `PROJECT_ROOT` | 规范化的绝对路径 | 必填 |
+| `PROJECT_ROOT` | 项目根目录的绝对路径 | 必填（可被 `project.env.bat` 覆盖） |
 | `IAR_BIN` | 必填 | -- |
 | `IAR_PROJECT_FILE` | 必填 | -- |
 | `IAR_CONFIG` | 必填 | -- |
@@ -28,6 +28,24 @@ if errorlevel 1 exit /b 99
 | `BOARD_NAME` | 可选 | `UNSPECIFIED` |
 | `LOG_DIR` | 可选 | `build_logs` |
 | `LOG_DIR_ABS` | 计算得：`PROJECT_ROOT\LOG_DIR` | -- |
+
+## PROJECT_ROOT 怎么定
+
+**默认** = `.scripts\` 的父目录 —— 本文件在 `<项目根>\.scripts\lib\`，所以往上两级就是项目根。
+用 `pushd` / `popd` 解析，`\..\` 段被规范化掉。
+
+**可覆盖**：`project.env.bat` 里可以写
+
+```bat
+set "PROJECT_ROOT=D:\some\other\place"
+```
+
+用于项目被移动、或者 `.scripts\` 放在项目树之外的情况。覆盖值的优先级：
+
+1. `project.env.bat` 里非空、且**确实存在**的 `PROJECT_ROOT` → 用它；
+2. 否则回退到从 `.scripts\` 推导出来的默认值（`_DEFAULT_PROJECT_ROOT`）。
+
+**空值和无效路径都会回退** —— 模板里 `PROJECT_ROOT` 默认就是空的，那是最常见的情况。
 | `FLASH_LOG_DIR` | 可选 | `flash_logs`（`flash.bat` 读） |
 | `JLINK_*` | 可选 / 必填（按 `flash.bat` 校验） | -- |
 

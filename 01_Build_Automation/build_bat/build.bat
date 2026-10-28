@@ -7,7 +7,7 @@ REM  Reads configuration from .scripts\project.env
 REM  Sub-commands:
 REM      build    - standard build (default)
 REM      clean    - clean intermediate files
-REM      rebuild  - clean + build
+REM      rebuild  - full rebuild (alias of build)
 REM      make     - incremental make
 REM      flash    - build, then flash to chip via flash.bat
 REM                 (flash.bat is an independent script; this call
@@ -29,6 +29,10 @@ set "MODE=%~1"
 if "%MODE%"=="" set "MODE=build"
 
 if /i "%MODE%"=="flash" goto :SUB_FLASH
+REM iarbuild has no "-rebuild" command. Its "-build" already rebuilds and
+REM relinks every file, so map the friendly alias onto it.
+set "IAR_MODE=%MODE%"
+if /i "%MODE%"=="rebuild" set "IAR_MODE=build"
 goto :SUB_BUILD
 
 :SUB_BUILD
@@ -44,6 +48,22 @@ if not exist "%IAR_PROJECT_PATH%" (
 
 if not exist "%PROJECT_ROOT%\%LOG_DIR%" mkdir "%PROJECT_ROOT%\%LOG_DIR%"
 
+REM ---- Optional: cap the number of parallel compiler jobs ----
+REM IAR 9.x drives the build through ninja. On Windows the .rsp command file
+REM can still be held when iccarm opens it, which fails the build with
+REM "[Su007]: Unable to open the command file". Setting IAR_PARALLEL=1 in
+REM project.env.bat trades speed for reliability.
+set "IAR_PARALLEL_ARG="
+if not "%IAR_PARALLEL%"=="" set "IAR_PARALLEL_ARG=-parallel %IAR_PARALLEL%"
+
+REM ---- Detect a leftover ninja.exe holding the IAR build log ----
+REM A failed build can leave ninja.exe running; it holds <config>\.ninja_log
+REM exclusively and EVERY later build then dies with "Permission denied".
+set "NINJA_LOG=%PROJECT_ROOT%\%IAR_PROJECT_SUBPATH%\%IAR_CONFIG%\.ninja_log"
+set "NINJA_LOCKED=0"
+if exist "%NINJA_LOG%" call :CHECK_NINJA_LOCK
+if "%NINJA_LOCKED%"=="1" goto :NINJA_LOCKED
+
 REM ASCII-safe timestamp via PowerShell
 for /f "delims=" %%T in ('powershell -NoProfile -Command "(Get-Date).ToString(\"yyyyMMdd_HHmmss\")"') do set "TS=%%T"
 set "LOG_FILE=%PROJECT_ROOT%\%LOG_DIR%\%MODE%_%TS%.log"
@@ -57,7 +77,7 @@ echo  Mode    : %MODE%
 echo  Log     : %LOG_FILE%
 echo ============================================================
 
-"%IAR_BIN%" "%IAR_PROJECT_PATH%" -%MODE% %IAR_CONFIG% > "%LOG_FILE%" 2>&1
+"%IAR_BIN%" "%IAR_PROJECT_PATH%" -%IAR_MODE% %IAR_CONFIG% %IAR_PARALLEL_ARG% > "%LOG_FILE%" 2>&1
 set "RC=%ERRORLEVEL%"
 
 if %RC% EQU 0 (
@@ -66,6 +86,7 @@ if %RC% EQU 0 (
     echo [FAIL] Build failed with code %RC%.
     echo        See log: %LOG_FILE%
 )
+call :PRUNE_LOGS
 goto :DONE
 
 :SUB_FLASH
@@ -97,3 +118,25 @@ if %RC% NEQ 0 (
 
 :DONE
 endlocal & exit /b %RC%
+
+:NINJA_LOCKED
+echo [ERROR] A leftover ninja.exe is holding the IAR build log:
+echo         %NINJA_LOG%
+echo         A previous failed build left it running. Find and stop it:
+echo           tasklist /FI "IMAGENAME eq ninja.exe"
+echo           taskkill /IM ninja.exe /F
+echo         (check the command line -- only kill the one for THIS project)
+set "RC=4"
+goto :DONE
+
+:CHECK_NINJA_LOCK
+powershell -NoProfile -Command "try{$s=[IO.File]::Open('%NINJA_LOG%','Open','Write','None');$s.Close()}catch{exit 1}" >nul 2>&1
+if errorlevel 1 set "NINJA_LOCKED=1"
+goto :EOF
+
+:PRUNE_LOGS
+if "%KEEP_LOGS%"=="" set "KEEP_LOGS=5"
+if exist "%~dp0lib\prune_logs.ps1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\prune_logs.ps1" -LogDir "%PROJECT_ROOT%\%LOG_DIR%" -Keep %KEEP_LOGS% -Pattern "*.log"
+)
+goto :EOF

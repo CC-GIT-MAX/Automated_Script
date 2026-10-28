@@ -118,9 +118,17 @@ if "%VERIFY%"=="1" if errorlevel 1 (
 
 echo [OK] Flash succeeded.
 if "%VERIFY%"=="1" echo [OK] Verify passed.
+call :PRUNE_LOGS
 
 :DONE
 endlocal & exit /b %EXIT_CODE%
+
+:PRUNE_LOGS
+if "%KEEP_LOGS%"=="" set "KEEP_LOGS=5"
+if exist "%~dp0lib\prune_logs.ps1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\prune_logs.ps1" -LogDir "%PROJECT_ROOT%\%FLASH_LOG_DIR%" -Keep %KEEP_LOGS% -Pattern "flash_*.log"
+)
+goto :EOF
 
 :JLINK_BIN_MISSING
 echo [ERROR] JLINK_BIN is empty in project.env.bat.

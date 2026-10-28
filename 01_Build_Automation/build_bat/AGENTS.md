@@ -22,7 +22,7 @@
 .scripts\build.bat                  REM 默认 build（按 IAR 配置里的 FLASH/Debug）
 .scripts\build.bat build            REM 显式 build
 .scripts\build.bat clean            REM 清中间文件
-.scripts\build.bat rebuild          REM clean + build
+.scripts\build.bat rebuild          REM full rebuild (same as build)
 .scripts\build.bat make             REM 增量 make
 ```
 
@@ -35,11 +35,22 @@
 - `IAR_PROJECT_FILE` — `.ewp` 文件名
 - `IAR_CONFIG` — build configuration 名（大小写敏感）
 - `LOG_DIR` — 写日志的目录（默认 `build_logs`）
+- `IAR_PARALLEL` — 可选。并行编译的进程数上限（例如 `1` = 串行）。留空 = IAR 默认
+- `KEEP_LOGS` — 每个日志目录保留几个日志文件（默认 `5`，`0` = 全留）
 
 ## 输出
 
 - `build_logs/<MODE>_<TIMESTAMP>.log` — 完整 IAR 输出
 - 退出码 = IAR 退出码（0 = 成功，非 0 = 失败）
+
+## 日志保留
+
+build 跑完后调 `.scripts\lib\prune_logs.ps1`，把 `build_logs\<mode>_*.log` 里
+最旧的删掉，只留最新的 `KEEP_LOGS` 个。
+统计范围是**整个日志目录**（`build` / `clean` / `make` / `rebuild` 的日志一起排），
+所以目录里最多就是 `KEEP_LOGS` 个文件，不会越攒越多。
+控制台会打印一行 `[OK] Log retention: kept the newest N file(s), removed M old one(s)`。
+helper 不在时跳过清理，不影响构建。
 
 ## 依赖
 
@@ -53,6 +64,14 @@
 - **IAR 9.x 不支持 `--log` flag** — 我们用 stdout/stderr 重定向代替。
 - **wmic 在 Win10 22H2+ 已弃用** — 时间戳改用 PowerShell `(Get-Date)`。
 - Win10 1709 及更早版本，长路径（>260 字符）会失败。
+- **IAR 9.x 的 ninja 后端在并行编译时会偶发 `.rsp` 竞争** — 日志里是
+  `[Su007]: Unable to open the command file "...o.rsp"` 或
+  `could not open file "...o.iar_deps" for writing`。
+  设 `IAR_PARALLEL=1` 走串行可以稳定避开（慢一些）。
+- **一次失败的 build 会留下 `ninja.exe` 僵尸，独占锁住 `<config>\.ninja_log`**，
+  之后每次 build 都报 `opening build log: Permission denied`。
+  脚本现在会在 build 之前检测这个锁并给出可操作的提示（退出码 4），
+  避免"报 Permission denied 但根因在别处"。详见 `_tracking/PITFALLS.md` entry 18。
 
 ## 后续工作
 
@@ -68,6 +87,7 @@
 |---|---|---|
 | 入口脚本 | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat` |
 | env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 日志清理 helper | `03_Helper_Libraries/prune_logs_ps1/prune_logs.ps1` | `<PROJECT_ROOT>\.scripts\lib\prune_logs.ps1` |
 | 项目配置（per-project，gitignored） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`（仅模板） | `<PROJECT_ROOT>\.scripts\project.env.bat` |
 
 **外部工具依赖**
