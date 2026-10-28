@@ -8,11 +8,23 @@
  * IMPORTANT (stub): this repository ships a minimal placeholder RTT
  * implementation in rtt/segger_rtt_stub.{h,c}. It writes to an internal
  * ring buffer; it does NOT speak the SEGGER RTT control-block protocol
- * that J-Link RTT Viewer needs. To see output in RTT Viewer, replace
- * rtt/segger_rtt_stub.{h,c} with the official SEGGER_RTT release from:
+ * that J-Link RTT Viewer needs. To see output in RTT Viewer, integrate the
+ * official SEGGER_RTT release from:
  *   https://github.com/SEGGERMicro/RTT  (or the "SEGGER_RTT_Vxxx.zip"
- *   release shipped with your J-Link install). Do NOT modify
- * app_rtt_log.h when swapping -- the API surface is identical.
+ *   release shipped with your J-Link install).
+ * The full, verified procedure (files -> .ewp -> include path, plus how to
+ * avoid duplicate symbols) is documented at the top of
+ * rtt/segger_rtt_stub.h and in _tracking/PITFALLS.md entry 13.
+ *
+ * NOTE: app_rtt_log.h keeps including "rtt/segger_rtt_stub.h" on purpose.
+ * The official header has a different name, so the usual project setup is:
+ * the official SEGGER_RTT.* files live in the compiled source tree and the
+ * project calls SEGGER_RTT_printf(0, ...) directly (that is what the
+ * official API is for), while rtt/ stays an unused, git-ignored side-car.
+ * If you prefer the RTT_LOG(...) macros, add a small port that implements
+ * app_rtt_log_init / app_rtt_log_lock / app_rtt_log_unlock on top of the
+ * official API -- do it in a COMPILED directory, otherwise a fresh clone
+ * fails to link.
  *
  * Default fallback path: if SEGGER_RTT is not linked (because the stub
  * was replaced by a no-op, the path was never compiled, etc.), the

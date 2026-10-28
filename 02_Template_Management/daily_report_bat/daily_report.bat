@@ -45,7 +45,11 @@ goto :PARSE_ARGS
 :PARSE_DONE
 
 if "%TARGET_DATE%"=="" (
-    for /f "delims=" %%D in (powershell -NoProfile -Command "(Get-Date).ToString('yyyy-MM-dd')") do set "TARGET_DATE=%%D"
+    REM The command MUST be wrapped in single quotes. Without them cmd reads the
+    REM text as a FILE name ("The system cannot find the file powershell.") and
+    REM the date silently stays empty, producing a report named ".md".
+    REM \" is the form build.bat / flash.bat use for the inner quotes.
+    for /f "delims=" %%D in ('powershell -NoProfile -Command "(Get-Date).ToString(\"yyyy-MM-dd\")"') do set "TARGET_DATE=%%D"
 )
 
 set "REPORTS_DIR=%PROJECT_ROOT%\.scripts\reports\daily"

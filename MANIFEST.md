@@ -22,6 +22,8 @@
 | `fix_build_bat/AGENTS.md` | `fix_build.bat` 手册 |
 | `flash_bat/flash.bat` | 用 JLink.exe 把 IAR 镜像烧录到芯片，抓日志 |
 | `flash_bat/AGENTS.md` | `flash.bat` 手册 |
+| `rtt_viewer_bat/rtt_viewer.bat` | 拉起 JLinkRTTViewer 看实时 RTT 输出 |
+| `rtt_viewer_bat/AGENTS.md` | `rtt_viewer.bat` 手册 |
 
 ## 02_Template_Management/
 
@@ -29,6 +31,11 @@
 |---|---|
 | `new_project_bat/new_project.bat` | 引导新项目 |
 | `new_project_bat/AGENTS.md` | `new_project.bat` 手册 |
+| `generate_agents_bat/generate_agents.bat` | 生成项目根目录的 `AGENTS.md` |
+| `generate_agents_bat/generate_agents.ps1` | `AGENTS.md` 生成引擎（读 env + .ewp + 目录树） |
+| `generate_agents_bat/agents_template.md` | `AGENTS.md` 骨架模板 |
+| `generate_agents_bat/agents_fill_prompt.md` | 让 Codex 用 codebase-onboarding 补齐代码分析段的提示词 |
+| `generate_agents_bat/AGENTS.md` | 生成器手册 |
 | `update_scripts_bat/update_scripts.bat` | 模板到项目的同步（核心） |
 | `update_scripts_bat/AGENTS.md` | `update_scripts.bat` 手册 |
 | `update_bat/update.bat` | 项目内调用 `update_scripts.bat` 的薄包装 |
@@ -42,6 +49,10 @@
 | `common_bat/AGENTS.md` | `common.bat` 手册 |
 | `compare_hash_ps1/compare_hash.ps1` | SHA256 文件比较 |
 | `compare_hash_ps1/AGENTS.md` | `compare_hash.ps1` 手册 |
+| `prune_logs_ps1/prune_logs.ps1` | 日志保留：每个日志目录只留最近 N 个 |
+| `prune_logs_ps1/AGENTS.md` | `prune_logs.ps1` 手册 |
+| `detect_project_ps1/detect_project.ps1` | 从项目树推导 `PROJECT_NAME` / `BOARD_NAME` / `IAR_PROJECT_FILE` / `MCU_FAMILY` |
+| `detect_project_ps1/AGENTS.md` | `detect_project.ps1` 手册 |
 
 ## 04_File_Watcher/
 
@@ -59,6 +70,7 @@
 | `README_md/README.md` | 用户面向的快速上手 |
 | `codex_prompt_library/codex_prompt_library.md` | 所有 Codex 提示词 |
 | `fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md` | 新项目配置检查清单 |
+| `fill_in_checklist/AGENTS_FIELDS.md` | `project.env.bat` 的 `AGENTS_*` 字段填写说明与可选项 |
 | `templates/app_rtt_log.h` | per-project 统一日志 API（`RTT_LOG_*` 宏） |
 | `templates/rtt/segger_rtt_stub.h` | RTT stub 头（API 与 SEGGER_RTT 一致） |
 | `templates/rtt/segger_rtt_stub.c` | RTT stub 实现（需要替换为官方 SEGGER_RTT） |
@@ -101,6 +113,7 @@
 | 文件 | 用途 |
 |---|---|
 | `05_Documentation/operation_guides/README.md` | 中文用户入口与推荐工作流 |
+| `05_Documentation/operation_guides/00-quick-start.md` | 新项目 5 分钟速通（装脚本 → 填配置 → 跑通首次编译） |
 | `05_Documentation/operation_guides/01-new-project.md` | 引导新项目 |
 | `05_Documentation/operation_guides/02-project-config.md` | 配置 `project.env.bat` |
 | `05_Documentation/operation_guides/03-build.md` | 跑 IAR 编译 |

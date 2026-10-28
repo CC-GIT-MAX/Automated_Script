@@ -10,6 +10,7 @@
 - **[_tracking/IMPROVEMENTS.md](_tracking/IMPROVEMENTS.md)** — 后续想法
 - **[_tracking/CHANGELOG.md](_tracking/CHANGELOG.md)** — 变更历史
 - **[MANIFEST.md](MANIFEST.md)** — 文件索引
+- **[新项目快速指引](05_Documentation/operation_guides/00-quick-start.md)** — 5 分钟把整套脚本装到新项目并跑通第一次编译
 - **[操作手册](05_Documentation/operation_guides/README.md)** — 每个脚本的详细步骤、参数、排错方法
 
 ## 仓库里都有什么

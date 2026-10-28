@@ -17,7 +17,13 @@
 2. `app_rtt_log.h` 通过 `rtt/segger_rtt_stub.h` 找到 `SEGGER_RTT_Init / _printf / _Write`。这些符号在 stub 和官方实现下都存在。
 3. 任何 `RTT_LOG_*` 宏被调之前，先在 `main()` 里调一次 `app_rtt_log_init()`。
 4. stub 的输出可以用 `segger_rtt_stub_read()` 读出（单元测试便利）。官方实现忽略这个钩子，输出走 RTT Viewer。
-5. 切到真实 RTT Viewer = 把 `rtt/segger_rtt_stub.{h,c}` 替换成官方 SEGGER_RTT。项目代码**不用动**。
+5. 切到真实 RTT Viewer = 集成官方 SEGGER_RTT（4 个文件）。**不是**把文件丢进 `rtt\` 就完事 —— `rtt\` 是生成物目录，默认不参与编译。正确顺序见 `rtt/segger_rtt_stub.h` 顶部的 "Replacement procedure"：
+   1. 官方 4 个文件放进**参与编译的源码目录**；
+   2. 在 `.ewp` 里登记 `<file>` 条目；
+   3. 把该目录加进 include path，让 `#include "SEGGER_RTT.h"` 能解析；
+   4. **不要**让 stub 同时参与编译（`SEGGER_RTT_Init` / `SEGGER_RTT_printf` 会重复定义）。
+
+   集成完成后，项目代码直接用官方 API（`SEGGER_RTT_printf(0, ...)`）。`RTT_LOG_*` 宏那套需要额外写一个 `app_rtt_log_init/lock/unlock` 的适配层，放在**参与编译**的目录里，否则新 clone 下来链接不过。
 
 ## 何时更新这些模板
 

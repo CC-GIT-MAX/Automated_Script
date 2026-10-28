@@ -14,11 +14,23 @@ set "REPO_ROOT=%BOOTSTRAP_DIR%\..\.."
 set "PROJECT_ROOT=%CD%"
 set "SCRIPTS_DIR=%PROJECT_ROOT%\.scripts"
 set "EXIT_CODE=0"
+set "SYNC_ENV=1"
+
+REM ---- Argument parsing (%~dp0 is already cached above) ----
+:PARSE_ARGS
+if "%~1"=="" goto :PARSE_DONE
+if /i "%~1"=="--no-sync-env" set "SYNC_ENV=0"
+shift
+goto :PARSE_ARGS
+:PARSE_DONE
 
 set "BUILD_SRC=%REPO_ROOT%\01_Build_Automation\build_bat\build.bat"
 set "FIX_SRC=%REPO_ROOT%\01_Build_Automation\fix_build_bat\fix_build.bat"
 set "FLASH_SRC=%REPO_ROOT%\01_Build_Automation\flash_bat\flash.bat"
+set "RTT_VIEWER_SRC=%REPO_ROOT%\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat"
 set "COMMON_SRC=%REPO_ROOT%\03_Helper_Libraries\common_bat\common.bat"
+set "PRUNE_SRC=%REPO_ROOT%\03_Helper_Libraries\prune_logs_ps1\prune_logs.ps1"
+set "DETECT_SRC=%REPO_ROOT%\03_Helper_Libraries\detect_project_ps1\detect_project.ps1"
 set "DAILY_SRC=%REPO_ROOT%\02_Template_Management\daily_report_bat\daily_report.bat"
 set "WEEKLY_BAT_SRC=%REPO_ROOT%\02_Template_Management\weekly_report_bat\weekly_report.bat"
 set "WEEKLY_PS1_SRC=%REPO_ROOT%\02_Template_Management\weekly_report_bat\weekly_report.ps1"
@@ -27,7 +39,10 @@ set "MONTHLY_PS1_SRC=%REPO_ROOT%\02_Template_Management\monthly_report_bat\month
 set "WATCHER_SRC=%REPO_ROOT%\04_File_Watcher\auto_build_watcher_ps1\auto_build_watcher.ps1"
 set "UPDATE_WRAPPER_SRC=%REPO_ROOT%\02_Template_Management\update_bat\update.bat"
 set "ENV_EXAMPLE_SRC=%REPO_ROOT%\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat"
-set "PROJECT_AGENTS_SRC=%REPO_ROOT%\05_Documentation\AGENTS_md\AGENTS.md"
+set "GENERATE_SRC=%REPO_ROOT%\02_Template_Management\generate_agents_bat\generate_agents.ps1"
+set "GENERATE_BAT_SRC=%REPO_ROOT%\02_Template_Management\generate_agents_bat\generate_agents.bat"
+set "GENERATE_TPL_SRC=%REPO_ROOT%\02_Template_Management\generate_agents_bat\agents_template.md"
+set "GENERATE_PROMPT_SRC=%REPO_ROOT%\02_Template_Management\generate_agents_bat\agents_fill_prompt.md"
 
 set "APP_RTT_LOG_SRC=%REPO_ROOT%\05_Documentation\templates\app_rtt_log.h"
 set "RTT_HEADER_SRC=%REPO_ROOT%\05_Documentation\templates\rtt\segger_rtt_stub.h"
@@ -39,7 +54,7 @@ echo  Bootstrap Codex automation into:
 echo  %PROJECT_ROOT%
 echo ============================================================
 
-for %%F in ("%BUILD_SRC%" "%FIX_SRC%" "%FLASH_SRC%" "%COMMON_SRC%" "%DAILY_SRC%" "%WEEKLY_BAT_SRC%" "%WEEKLY_PS1_SRC%" "%MONTHLY_BAT_SRC%" "%MONTHLY_PS1_SRC%" "%WATCHER_SRC%" "%UPDATE_WRAPPER_SRC%" "%ENV_EXAMPLE_SRC%" "%PROJECT_AGENTS_SRC%") do (
+for %%F in ("%BUILD_SRC%" "%FIX_SRC%" "%FLASH_SRC%" "%RTT_VIEWER_SRC%" "%COMMON_SRC%" "%PRUNE_SRC%" "%DETECT_SRC%" "%DAILY_SRC%" "%WEEKLY_BAT_SRC%" "%WEEKLY_PS1_SRC%" "%MONTHLY_BAT_SRC%" "%MONTHLY_PS1_SRC%" "%WATCHER_SRC%" "%UPDATE_WRAPPER_SRC%" "%ENV_EXAMPLE_SRC%" "%GENERATE_BAT_SRC%" "%GENERATE_SRC%" "%GENERATE_TPL_SRC%" "%GENERATE_PROMPT_SRC%") do (
     if not exist "%%~fF" (
         echo [ERROR] Required template file missing: %%~fF
         set "EXIT_CODE=1"
@@ -60,7 +75,9 @@ echo Copying scripts...
 copy /Y "%BUILD_SRC%" "%SCRIPTS_DIR%\build.bat" > nul
 copy /Y "%FIX_SRC%" "%SCRIPTS_DIR%\fix_build.bat" > nul
 copy /Y "%FLASH_SRC%" "%SCRIPTS_DIR%\flash.bat" > nul
+copy /Y "%RTT_VIEWER_SRC%" "%SCRIPTS_DIR%\rtt_viewer.bat" > nul
 copy /Y "%COMMON_SRC%" "%SCRIPTS_DIR%\lib\common.bat" > nul
+copy /Y "%PRUNE_SRC%" "%SCRIPTS_DIR%\lib\prune_logs.ps1" > nul
 copy /Y "%DAILY_SRC%" "%SCRIPTS_DIR%\daily_report.bat" > nul
 copy /Y "%WEEKLY_BAT_SRC%" "%SCRIPTS_DIR%\weekly_report.bat" > nul
 copy /Y "%WEEKLY_PS1_SRC%" "%SCRIPTS_DIR%\weekly_report.ps1" > nul
@@ -68,20 +85,40 @@ copy /Y "%MONTHLY_BAT_SRC%" "%SCRIPTS_DIR%\monthly_report.bat" > nul
 copy /Y "%MONTHLY_PS1_SRC%" "%SCRIPTS_DIR%\monthly_report.ps1" > nul
 copy /Y "%WATCHER_SRC%" "%SCRIPTS_DIR%\auto_build_watcher.ps1" > nul
 copy /Y "%UPDATE_WRAPPER_SRC%" "%SCRIPTS_DIR%\update.bat" > nul
+copy /Y "%GENERATE_SRC%" "%SCRIPTS_DIR%\generate_agents.ps1" > nul
+copy /Y "%GENERATE_BAT_SRC%" "%SCRIPTS_DIR%\generate_agents.bat" > nul
+copy /Y "%GENERATE_TPL_SRC%" "%SCRIPTS_DIR%\agents_template.md" > nul
+copy /Y "%GENERATE_PROMPT_SRC%" "%SCRIPTS_DIR%\agents_fill_prompt.md" > nul
 
-if not exist "%SCRIPTS_DIR%\project.env.bat" (
+if exist "%SCRIPTS_DIR%\project.env.bat" (
+    echo [SKIP] Existing .scripts\project.env.bat reused; only derived identity fields are refreshed.
+) else (
     copy /Y "%ENV_EXAMPLE_SRC%" "%SCRIPTS_DIR%\project.env.bat" > nul
     echo [OK] Created .scripts\project.env.bat
-) else (
-    echo [SKIP] Existing .scripts\project.env.bat was preserved.
 )
 
-if not exist "%PROJECT_ROOT%\AGENTS.md" (
-    copy /Y "%PROJECT_AGENTS_SRC%" "%PROJECT_ROOT%\AGENTS.md" > nul
-    echo [OK] Created project AGENTS.md
+REM ---- Effective project root for tree analysis ----
+REM   Default: the directory this script was run from. An existing
+REM   project.env.bat may point PROJECT_ROOT elsewhere (the project was
+REM   moved, or the scripts live outside the project tree) -- then
+REM   analyse that tree instead. The files themselves are still copied
+REM   next to this script's target directory.
+set "_BOOTSTRAP_ROOT=%PROJECT_ROOT%"
+call "%SCRIPTS_DIR%\project.env.bat"
+if "%PROJECT_ROOT%"=="" set "PROJECT_ROOT=%_BOOTSTRAP_ROOT%"
+if not exist "%PROJECT_ROOT%\" set "PROJECT_ROOT=%_BOOTSTRAP_ROOT%"
+set "_TREE_ROOT=%PROJECT_ROOT%"
+if not "%_TREE_ROOT%"=="%_BOOTSTRAP_ROOT%" echo [INFO] project.env.bat points PROJECT_ROOT at %_TREE_ROOT%
+
+REM ---- Detect project identity from the project tree ----
+if "%SYNC_ENV%"=="1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%DETECT_SRC%" -ProjectRoot "%_TREE_ROOT%" -EnvFile "%SCRIPTS_DIR%\project.env.bat"
 ) else (
-    echo [SKIP] Existing project AGENTS.md was preserved.
+    echo [SKIP] Identity detection disabled by --no-sync-env.
 )
+
+REM ---- Generate the project AGENTS.md (facts from env + IAR project + tree) ----
+powershell -NoProfile -ExecutionPolicy Bypass -File "%GENERATE_SRC%" -ProjectRoot "%_TREE_ROOT%" -EnvFile "%SCRIPTS_DIR%\project.env.bat" -OutputFile "%_TREE_ROOT%\AGENTS.md"
 
 REM ---- RTT sidecar (optional, recommended) ----
 set "RTT_DIR=%PROJECT_ROOT%\rtt"
@@ -99,7 +136,7 @@ if exist "%APP_RTT_LOG_SRC%" if exist "%RTT_HEADER_SRC%" if exist "%RTT_STUB_SRC
         copy /Y "%APP_RTT_LOG_SRC%" "%PROJECT_ROOT%\app_rtt_log.h" > nul
         copy /Y "%RTT_HEADER_SRC%" "%RTT_DIR%\segger_rtt_stub.h" > nul
         copy /Y "%RTT_STUB_SRC%" "%RTT_DIR%\segger_rtt_stub.c" > nul
-        echo [OK] Refreshed RTT stub + API header (rtt_config.h was preserved).
+        echo [OK] Refreshed RTT stub + API header ^(rtt_config.h was preserved^).
     )
 ) else (
     echo [WARN] RTT templates not found under %REPO_ROOT%\05_Documentation\templates -- skipping RTT bootstrap.
@@ -117,12 +154,17 @@ findstr /X /C:".scripts/reports/" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo .scripts/reports/>> "%GITIGNORE%"
 findstr /X /C:".scripts/backup/" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo .scripts/backup/>> "%GITIGNORE%"
+findstr /X /C:"rtt/" "%GITIGNORE%" > nul 2>&1
+if errorlevel 1 echo rtt/>> "%GITIGNORE%"
+findstr /X /C:"app_rtt_log.h" "%GITIGNORE%" > nul 2>&1
+if errorlevel 1 echo app_rtt_log.h>> "%GITIGNORE%"
 echo [OK] Runtime output entries are present in .gitignore.
 
 echo.
 echo [DONE] Bootstrap completed.
 echo Next steps:
-echo   1. Edit .scripts\project.env.bat (fill JLINK_BIN / JLINK_DEVICE).
+echo   1. Edit .scripts\project.env.bat (identity fields are auto-detected;
+echo      still fill JLINK_BIN / JLINK_DEVICE).
 echo   2. Run .scripts\build.bat build.
 echo   3. Run .scripts\flash.bat to download and run.
 echo   4. Open JLinkRTTViewer.exe for live RTT output.

@@ -27,10 +27,22 @@ set "FILE_BUILD_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\build_bat\build.bat
 set "FILE_BUILD_DST=%SCRIPTS_DIR%\build.bat"
 set "FILE_FLASH_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\flash_bat\flash.bat"
 set "FILE_FLASH_DST=%SCRIPTS_DIR%\flash.bat"
+set "FILE_RTTVIEWER_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat"
+set "FILE_RTTVIEWER_DST=%SCRIPTS_DIR%\rtt_viewer.bat"
+set "FILE_GENAGENTS_SRC=%TEMPLATE_DIR%\..\generate_agents_bat\generate_agents.bat"
+set "FILE_GENAGENTS_DST=%SCRIPTS_DIR%\generate_agents.bat"
+set "FILE_GENAGENTS_PS1_SRC=%TEMPLATE_DIR%\..\generate_agents_bat\generate_agents.ps1"
+set "FILE_GENAGENTS_PS1_DST=%SCRIPTS_DIR%\generate_agents.ps1"
+set "FILE_GENAGENTS_TPL_SRC=%TEMPLATE_DIR%\..\generate_agents_bat\agents_template.md"
+set "FILE_GENAGENTS_TPL_DST=%SCRIPTS_DIR%\agents_template.md"
+set "FILE_GENAGENTS_PROMPT_SRC=%TEMPLATE_DIR%\..\generate_agents_bat\agents_fill_prompt.md"
+set "FILE_GENAGENTS_PROMPT_DST=%SCRIPTS_DIR%\agents_fill_prompt.md"
 set "FILE_FIX_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\fix_build_bat\fix_build.bat"
 set "FILE_FIX_DST=%SCRIPTS_DIR%\fix_build.bat"
 set "FILE_COMMON_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\common_bat\common.bat"
 set "FILE_COMMON_DST=%SCRIPTS_DIR%\lib\common.bat"
+set "FILE_PRUNE_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\prune_logs_ps1\prune_logs.ps1"
+set "FILE_PRUNE_DST=%SCRIPTS_DIR%\lib\prune_logs.ps1"
 set "FILE_DAILY_SRC=%TEMPLATE_DIR%\..\daily_report_bat\daily_report.bat"
 set "FILE_DAILY_DST=%SCRIPTS_DIR%\daily_report.bat"
 set "FILE_WEEKLY_SRC=%TEMPLATE_DIR%\..\weekly_report_bat\weekly_report.bat"
@@ -80,8 +92,14 @@ set "NEW_COUNT=0"
 echo Scanning for differences...
 call :CHECK_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
 call :CHECK_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
+call :CHECK_ONE "%FILE_RTTVIEWER_SRC%" "%FILE_RTTVIEWER_DST%" "rtt_viewer.bat"
+call :CHECK_ONE "%FILE_GENAGENTS_SRC%" "%FILE_GENAGENTS_DST%" "generate_agents.bat"
+call :CHECK_ONE "%FILE_GENAGENTS_PS1_SRC%" "%FILE_GENAGENTS_PS1_DST%" "generate_agents.ps1"
+call :CHECK_ONE "%FILE_GENAGENTS_TPL_SRC%" "%FILE_GENAGENTS_TPL_DST%" "agents_template.md"
+call :CHECK_ONE "%FILE_GENAGENTS_PROMPT_SRC%" "%FILE_GENAGENTS_PROMPT_DST%" "agents_fill_prompt.md"
 call :CHECK_ONE "%FILE_FIX_SRC%" "%FILE_FIX_DST%" "fix_build.bat"
 call :CHECK_ONE "%FILE_COMMON_SRC%" "%FILE_COMMON_DST%" "lib\common.bat"
+call :CHECK_ONE "%FILE_PRUNE_SRC%" "%FILE_PRUNE_DST%" "lib\prune_logs.ps1"
 call :CHECK_ONE "%FILE_DAILY_SRC%" "%FILE_DAILY_DST%" "daily_report.bat"
 call :CHECK_ONE "%FILE_WEEKLY_SRC%" "%FILE_WEEKLY_DST%" "weekly_report.bat"
 call :CHECK_ONE "%FILE_WEEKLY_PS1_SRC%" "%FILE_WEEKLY_PS1_DST%" "weekly_report.ps1"
@@ -113,8 +131,14 @@ if %DO_BACKUP%==1 (
     echo Backing up current scripts to .scripts\backup\!TS!\ ...
     if exist "%FILE_BUILD_DST%" copy /Y "%FILE_BUILD_DST%" "!BACKUP_DIR!\build.bat" > nul
     if exist "%FILE_FLASH_DST%" copy /Y "%FILE_FLASH_DST%" "!BACKUP_DIR!\flash.bat" > nul
+    if exist "%FILE_RTTVIEWER_DST%" copy /Y "%FILE_RTTVIEWER_DST%" "!BACKUP_DIR!\rtt_viewer.bat" > nul
+    if exist "%FILE_GENAGENTS_DST%" copy /Y "%FILE_GENAGENTS_DST%" "!BACKUP_DIR!\generate_agents.bat" > nul
+    if exist "%FILE_GENAGENTS_PS1_DST%" copy /Y "%FILE_GENAGENTS_PS1_DST%" "!BACKUP_DIR!\generate_agents.ps1" > nul
+    if exist "%FILE_GENAGENTS_TPL_DST%" copy /Y "%FILE_GENAGENTS_TPL_DST%" "!BACKUP_DIR!\agents_template.md" > nul
+    if exist "%FILE_GENAGENTS_PROMPT_DST%" copy /Y "%FILE_GENAGENTS_PROMPT_DST%" "!BACKUP_DIR!\agents_fill_prompt.md" > nul
     if exist "%FILE_FIX_DST%" copy /Y "%FILE_FIX_DST%" "!BACKUP_DIR!\fix_build.bat" > nul
     if exist "%FILE_COMMON_DST%" copy /Y "%FILE_COMMON_DST%" "!BACKUP_DIR!\lib\common.bat" > nul
+    if exist "%FILE_PRUNE_DST%" copy /Y "%FILE_PRUNE_DST%" "!BACKUP_DIR!\lib\prune_logs.ps1" > nul
     if exist "%FILE_DAILY_DST%" copy /Y "%FILE_DAILY_DST%" "!BACKUP_DIR!\daily_report.bat" > nul
     if exist "%FILE_WEEKLY_DST%" copy /Y "%FILE_WEEKLY_DST%" "!BACKUP_DIR!\weekly_report.bat" > nul
     if exist "%FILE_WEEKLY_PS1_DST%" copy /Y "%FILE_WEEKLY_PS1_DST%" "!BACKUP_DIR!\weekly_report.ps1" > nul
@@ -126,8 +150,14 @@ if %DO_BACKUP%==1 (
 echo Applying changes...
 call :APPLY_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
 call :APPLY_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
+call :APPLY_ONE "%FILE_RTTVIEWER_SRC%" "%FILE_RTTVIEWER_DST%" "rtt_viewer.bat"
+call :APPLY_ONE "%FILE_GENAGENTS_SRC%" "%FILE_GENAGENTS_DST%" "generate_agents.bat"
+call :APPLY_ONE "%FILE_GENAGENTS_PS1_SRC%" "%FILE_GENAGENTS_PS1_DST%" "generate_agents.ps1"
+call :APPLY_ONE "%FILE_GENAGENTS_TPL_SRC%" "%FILE_GENAGENTS_TPL_DST%" "agents_template.md"
+call :APPLY_ONE "%FILE_GENAGENTS_PROMPT_SRC%" "%FILE_GENAGENTS_PROMPT_DST%" "agents_fill_prompt.md"
 call :APPLY_ONE "%FILE_FIX_SRC%" "%FILE_FIX_DST%" "fix_build.bat"
 call :APPLY_ONE "%FILE_COMMON_SRC%" "%FILE_COMMON_DST%" "lib\common.bat"
+call :APPLY_ONE "%FILE_PRUNE_SRC%" "%FILE_PRUNE_DST%" "lib\prune_logs.ps1"
 call :APPLY_ONE "%FILE_DAILY_SRC%" "%FILE_DAILY_DST%" "daily_report.bat"
 call :APPLY_ONE "%FILE_WEEKLY_SRC%" "%FILE_WEEKLY_DST%" "weekly_report.bat"
 call :APPLY_ONE "%FILE_WEEKLY_PS1_SRC%" "%FILE_WEEKLY_PS1_DST%" "weekly_report.ps1"

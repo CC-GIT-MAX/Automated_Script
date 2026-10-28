@@ -33,8 +33,14 @@ C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 |---|---|
 | `build.bat` | `.scripts\build.bat` |
 | `flash.bat` | `.scripts\flash.bat` |
+| `rtt_viewer.bat` | `.scripts\rtt_viewer.bat` |
+| `generate_agents.bat` | `.scripts\generate_agents.bat` |
+| `generate_agents.ps1` | `.scripts\generate_agents.ps1` |
+| `agents_template.md` | `.scripts\agents_template.md` |
+| `agents_fill_prompt.md` | `.scripts\agents_fill_prompt.md` |
 | `fix_build.bat` | `.scripts\fix_build.bat` |
 | `lib\common.bat` | `.scripts\lib\common.bat` |
+| `lib\prune_logs.ps1` | `.scripts\lib\prune_logs.ps1` |
 | `daily_report_bat\daily_report.bat` | `.scripts\daily_report.bat` |
 | `weekly_report_bat\weekly_report.bat` | `.scripts\weekly_report.bat` |
 | `weekly_report_bat\weekly_report.ps1` | `.scripts\weekly_report.ps1` |
@@ -91,8 +97,14 @@ C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 |---|
 | `..\..\01_Build_Automation\build_bat\build.bat` |
 | `..\..\01_Build_Automation\flash_bat\flash.bat` |
+| `..\..\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat` |
+| `..\generate_agents_bat\generate_agents.bat` |
+| `..\generate_agents_bat\generate_agents.ps1` |
+| `..\generate_agents_bat\agents_template.md` |
+| `..\generate_agents_bat\agents_fill_prompt.md` |
 | `..\..\01_Build_Automation\fix_build_bat\fix_build.bat` |
 | `..\..\03_Helper_Libraries\common_bat\common.bat` |
+| `..\..\03_Helper_Libraries\prune_logs_ps1\prune_logs.ps1` |
 | `..\daily_report_bat\daily_report.bat` |
 | `..\weekly_report_bat\weekly_report.bat` |
 | `..\weekly_report_bat\weekly_report.ps1` |

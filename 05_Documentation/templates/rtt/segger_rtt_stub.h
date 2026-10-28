@@ -7,14 +7,28 @@
  * will not see anything until you replace this stub with the official
  * SEGGER_RTT release.
  *
- * Replacement procedure (do this once per project, document in your README):
- *   1. Download the SEGGER_RTT release ZIP from
- *      https://github.com/SEGGERMicro/RTT/releases (or copy from your J-Link
+ * Replacement procedure (do this once per project, document in your README).
+ * Dropping files into this folder is NOT enough -- this folder is a
+ * generated, git-ignored side-car, so nothing here is compiled by default.
+ * The verified sequence (2026-10-27, p2532_FUSA) is:
+ *   1. Get the official files: SEGGER_RTT.c, SEGGER_RTT.h,
+ *      SEGGER_RTT_Conf.h and SEGGER_RTT_printf.c from
+ *      https://github.com/SEGGERMicro/RTT/releases (or from your J-Link
  *      install under "Samples/RTT").
- *   2. Drop the official SEGGER_RTT.h and SEGGER_RTT.c into this folder,
- *      overwriting these two stub files. Keep the rtt_config.h header.
- *   3. Re-build -- nothing else changes, because app_rtt_log.h only depends
- *      on the function names below.
+ *   2. Put them in a directory that IS compiled -- normally your project's
+ *      own source dir (e.g. app\Main\), not this generated side-car.
+ *   3. Register them in the IAR project file (<project>.ewp): add one
+ *      <file><name>$PROJ_DIR$\..\<your-dir>\SEGGER_RTT.c</name></file>
+ *      entry per file, inside an existing group.
+ *   4. Make the header reachable: add that directory to the compiler's
+ *      include path (IAR: Options > C/C++ Compiler > Preprocessor >
+ *      Additional include directories), so project code can do
+ *      #include "SEGGER_RTT.h".
+ *   5. Do NOT compile this stub at the same time -- both define
+ *      SEGGER_RTT_Init / SEGGER_RTT_printf and the link will fail with
+ *      duplicate symbols.
+ *   6. Re-build, then verify the control block landed in RAM (see
+ *      _tracking/PITFALLS.md entry 13 for the exact assertions).
  */
 
 #ifndef SEGGER_RTT_STUB_H

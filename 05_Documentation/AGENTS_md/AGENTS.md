@@ -1,79 +1,44 @@
-﻿# AGENTS.md — 嵌入式项目 Codex 协作规则
+﻿# AGENTS.md — 项目协作规则（生成说明）
 
-> 本文件由 Codex CLI / Codex Desktop 在本项目里工作时自动加载，所有组员必须遵守。
+> **项目根目录的 `AGENTS.md` 现在是自动生成的，不要手工编辑。**
 
----
+## 谁来生成
 
-## 1. 项目背景
+`02_Template_Management\generate_agents_bat\generate_agents.ps1`（部署到项目里是
+`.scripts\generate_agents.ps1`）。`new_project.bat` 在 bootstrap 时会调它，
+你也可以随时重跑：
 
-- **项目类型**: [FILL: 例如 车载 BCM 控制器，量产第 3 代]
-- **MCU 平台**: [FILL: 例如 STM32F407 / NXP RT1064 / YTM32B1MD1]
-- **编译器**: IAR Embedded Workbench for ARM
-- **构建工具**: `.scripts/build.bat`（包装 `iarbuild`，日志写到 `build_logs/`）
-- **代码标准**: [FILL: 例如 C99 / MISRA-C 2012]
-- **烧录工具**: [FILL: J-Link / I-Jet / OpenOCD]
-- **IAR Build Configuration**: [FILL: 例如 FLASH / Debug / Release]
-
-## 2. 目录结构
-
-```
-project_root/
-|-- APP/ 或 app/            # 应用层
-|-- BSP/ 或 board/          # 板级支持包
-|-- DRV/ 或 platform/       # 驱动
-|-- MIDDLEWARE/             # 第三方 / 厂商中间件
-|-- INC/ 或 include/        # 公共头文件
-|-- EWARM/ 或 iar/          # IAR 工程文件 (*.ewp, *.eww)
-|-- .scripts/               # 构建、烧录、测试脚本
-|-- build_logs/             # 编译日志（gitignore）
-`-- docs/                   # 设计文档
+```powershell
+.\.scripts\generate_agents.bat             # 只按配置重新生成
+.\.scripts\generate_agents.bat --codex     # 生成后让 Codex 用 codebase-onboarding 补齐代码分析段
 ```
 
-**模块归属规则：**
+## 数据从哪来
 
-- 改 `BSP/` 或 `board/` 下的代码 —— **必须**先跑 `.scripts/build.bat` + 硬件冒烟测试
-- 改启动文件 / 中断向量表 / 链接脚本 —— **必须**有 senior 工程师 review
+| 来源 | 提供什么 |
+|---|---|
+| `.scripts\project.env.bat` 的 `AGENTS_*` 字段 | **唯一需要人工确认的地方**：项目类型、代码标准、额外宏/包含路径、review 范围、备注、要导入的文档 |
+| `.scripts\project.env.bat` 的其它字段 | 项目代号、板级、MCU、IAR 路径、Configuration、J-Link 设备 |
+| IAR 工程文件（`.ewp`） | Defined Symbols、包含路径、链接脚本、IAR 版本、工程分组 |
+| 源码目录树 | 目录结构表、源码层分布、入口点、是否已集成 SEGGER RTT |
+| `AGENTS_IMPORTS` 列出的文档 | 原样内联到生成结果末尾（例如全局 `C:\Users\25237\.codex\AGENTS.md`） |
 
-## 3. 代码风格
+## 还要人工做的两件事
 
-### 命名
+1. **填 `project.env.bat` 里的 `AGENTS_*` 字段。** 留空不会瞎猜，会在生成结果里留一条
+   "待补充" 占位，并注明该改哪个字段。
+2. **跑一次 `--codex`。** 生成结果里有三段标注 `<!-- FILL:MODEL -->` 的内容
+   （代码风格、架构与数据流、测试与验证），需要模型读代码后填。
+   `agents_fill_prompt.md` 就是给模型用的提示词，也可以直接贴给 Codex。
 
-| 类型       | 规则                         | 例子                |
-|------------|------------------------------|---------------------|
-| 函数       | lowerCamelCase，模块前缀     | `flexcan_init()`    |
-| 变量       | lowerCamelCase               | `rx_buffer_len`     |
-| 宏         | UPPER_SNAKE_CASE             | `MAX_RX_SIZE`       |
-| 类型定义   | `module_name_t`              | `flexcan_handle_t`  |
-| 文件名     | lower_snake_case             | `flexcan_driver.c`  |
+## 覆盖保护
 
-### 格式
+生成器只在目标文件**不存在**、或**带有 `AGENTS-GENERATED-BY` 标记**时直接覆盖。
+遇到不是自己生成的文件，会先备份成 `AGENTS.md.<时间戳>.bak` 再写，并打印 `[WARN]`。
 
-- 4 空格缩进，不用 Tab
-- 行宽 ≤ 100 字符
-- Allman 大括号（左括号独占一行）
-- 头文件里写 Doxygen 注释
+## 相关文档
 
-## 4. 编译器约束
-
-### 必须定义的宏（Defined Symbols）
-
-[FILL: 从 IAR 工程 → Options → C/C++ Compiler → Preprocessor 拷过来]
-```
-[FILL: 例如 STM32F407xx / USE_HAL_DRIVER / __FPU_PRESENT=1]
-```
-
-### 包含路径
-
-[FILL: 从 IAR 工程 → Options → C/C++ Compiler → Preprocessor → Additional include directories 拷过来]
-```
-[FILL: 例如 $PROJ_DIR$\..\Inc]
-```
-
-### 常见 warning 处理
-
-| Warning  | 处理方式                                    |
-|----------|---------------------------------------------|
-| `Pe177`  | 修未使用变量，**不要**用 pragma 屏蔽        |
-| `Pe167`  | 补声明或补头文件                            |
-| `Pe546`  | 确认结构体是否真的需要 packed               |
-| `Pe144`  | 指针比较时显式写类型                        |
+- [新项目快速指引](../operation_guides/00-quick-start.md)
+- [新项目初始化](../operation_guides/01-new-project.md)
+- [项目参数配置](../operation_guides/02-project-config.md)
+- `02_Template_Management/generate_agents_bat/AGENTS.md` —— 生成器手册

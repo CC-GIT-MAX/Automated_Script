@@ -3,6 +3,10 @@
 > 这份清单按"先做哪一步、改哪一行"排序，配套文件是 `outputs/AGENTS.md`。
 > 当前文件状态：MCU 平台 `YTM32B1MD14`、烧录工具 `J-Link` 已填好；其余关键字段仍需补充。
 
+> **注意**：项目根的 `AGENTS.md` 现在是**自动生成**的，不再需要逐项填 `[FILL: ...]`。
+> 需要人工确认的内容集中在 `.scripts\project.env.bat` 的 `AGENTS_*` 字段里 ——
+> 见 [AGENTS.md 字段填写说明](AGENTS_FIELDS.md)。本清单保留给仍手工维护 `AGENTS.md` 的项目。
+
 ---
 
 ## 用法

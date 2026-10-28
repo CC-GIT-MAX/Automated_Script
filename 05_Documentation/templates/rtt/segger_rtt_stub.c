@@ -8,8 +8,15 @@
  *   - segger_rtt_stub_read(): drain the ring buffer to a host tool
  *
  * The stub is intentionally tiny so projects can compile without linking
- * anything from SEGGER. When the official SEGGER_RTT release is dropped in
- * (overwriting this file), no changes to app_rtt_log.h are required.
+ * anything from SEGGER.
+ *
+ * Replacing it with the official release takes THREE steps, not just a
+ * file drop -- see the procedure at the top of segger_rtt_stub.h:
+ *   1. official files go into a directory that is actually compiled;
+ *   2. register them in the IAR project file (<project>.ewp);
+ *   3. add that directory to the compiler include path.
+ * This file must then be left OUT of the build, otherwise SEGGER_RTT_Init
+ * and SEGGER_RTT_printf end up defined twice.
  *
  * Re-entrancy: all writers go through app_rtt_log_lock / _unlock, so the
  * the RTT_LOG_* macros can be called from any context (main loop, ISR,
