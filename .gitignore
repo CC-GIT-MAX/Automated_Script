@@ -15,6 +15,9 @@ Thumbs.db
 
 # Per-project config (paths, secrets)
 project.env.bat
+# ...but the sample project.env.bat IS a template that new_project.bat copies
+# into new projects, so it has to be tracked.
+!06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat
 
 # Local cache
 .cache/
