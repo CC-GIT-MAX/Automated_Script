@@ -6,7 +6,7 @@
 
 - [ ] **在第二真实项目上验证 `build.bat flash` 全链路**（不要用 `YTM32B1MD1_FlexCAN` reference）。确认：`flash.bat` 写入了预期镜像，`--verify` 返回 0，`flash_logs/flash_*.log` 含 `Verification successful`，per-project 的 `.scripts\update.bat --apply` 在首次跑时不会删 `flash.bat`。Owner: TBD, est. 2 hours.
 
-- [ ] **确认 RTT Viewer 在真实会话里能看到项目输出。** 把 SEGGER 官方 RTT release 放进 `rtt/`，用 `RTT_LOG_ENABLE=1` 重新 build，打开 JLinkRTTViewer，跑 `.scripts\build.bat flash`，确认 channel-0 buffer 在滚动。Owner: TBD, est. 2 hours.
+- [ ] **确认 RTT Viewer 在真实会话里能看到项目输出。** **部分完成（2026-10-27）**：官方 RTT 7.86b 已集成进 `p2532_FUSA`（文件在 `app\Main\`、已登记进 `.ewp`、编译通过、控制块落在 RAM）。剩下的是硬件验证：接板子 → `.scripts\build.bat flash` → `.scripts\rtt_viewer.bat`，确认 channel-0 buffer 在滚动。注意官方实现把控制块 ID 反向存放，所以"镜像里搜不到 `SEGGER RTT`"是正常的。其它项目按 `_tracking/PITFALLS.md` entry 13 的四步流程集成。Owner: TBD, est. 1 hour.
 
 - [ ] **决定是否把 `fix_build.bat` 和 `auto_build_watcher.ps1` 扩到烧录步骤。** 现在两者都到 `build.bat build` 成功就停，新的 `flash.bat` 是手工调或通过 `build.bat flash` 触发。如果项目要看 flash 结果，prompt 和退出码管道需要计划扩展。Owner: TBD, est. 1 hour.
   目前只在 YTM32B1MD1 FlexCAN 上测过。需要验证它能在不同 layout 的项目上工作（例如 STM32CubeMX 生成的项目，或 Keil MDK 项目）。-- Owner: TBD, est. 2 hours
@@ -29,7 +29,7 @@
 
 - [ ] **集中化 `--no-codex` 标志翻译。** 现在在 `weekly_report.bat` 和 `monthly_report.bat` 里重复。挪到共用的 `lib\translate_args.bat`（或直接到 `lib\common.bat`）。-- Owner: TBD, est. 1 hour
 
-- [ ] **给批处理脚本加 PITFALLS 自动化检查。** 加一个 smoke-test/lint 脚本，检测重复 label、BOM 字节、缺失配套 PowerShell 文件、`if () (...)` 内的 `exit /b`。-- Owner: TBD, est. 2 hours
+- [ ] **给批处理脚本加 PITFALLS 自动化检查。** 加一个 smoke-test/lint 脚本，检测重复 label、BOM 字节、缺失配套 PowerShell 文件、`if () (...)` 内的 `exit /b`、括号块内 `echo` 的未转义 `(` / `)`（PITFALLS 14）。最后一项要能区分"块内未转义"和"顶层普通 echo"—— 顶层 `echo` 带括号是安全的。-- Owner: TBD, est. 2 hours
 
 
 ## P2 -- Nice to have
@@ -44,7 +44,6 @@
 
 - [ ] **CI workflow（.github/workflows/test.yml）。** 每次 push 跑 smoke test：拷模板到 temp 目录，对假项目跑 `new_project.bat`，跑 `update.bat` 验证 diff 为空。-- Owner: TBD, est. 4 hours
 
-- [ ] **改 `new_project.bat` 也生成一份 starter AGENTS.md**，定制为当前项目（自动填 MCU_FAMILY、项目名）。-- Owner: TBD, est. 1 hour
 
 - [ ] **从月报统计自动画趋势图。** -- Owner: TBD, est. 3 hours
 

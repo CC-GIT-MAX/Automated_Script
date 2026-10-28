@@ -2,6 +2,247 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-10-27 -- new_project.bat: 未转义括号导致 bootstrap 中途 parse 失败
+
+**Context**: 在真实项目 `p2532_FUSA` 上首次跑 `new_project.bat`，脚本输出 `. was unexpected at this time.` 并以 255 退出。前面已经拷完 `.scripts\`、建好 `project.env.bat` 和 `AGENTS.md`，但 RTT sidecar 拷贝、`.gitignore` 更新、结尾的 `[DONE]` 全部没执行 —— 属于"看起来成功、其实只做了一半"的最坏形态。
+
+**What changed**:
+
+- `02_Template_Management/new_project_bat/new_project.bat` 的 RTT sidecar 块里，`echo [OK] Refreshed RTT stub + API header (rtt_config.h was preserved).` 改成 `^(rtt_config.h was preserved^)`。cmd 在解析括号块时把未转义的 `(` / `)` 当成块结构符号，`(` 与 `)` 之间的文字被拿去当命令解析，剩下的 `.` 成了孤立 token。已用最小复现脚本确认：转义写法通过，未转义写法报同样的错。
+- `_tracking/PITFALLS.md` 加了 entry `14. 括号块里 echo 的正文含未转义括号`，含 root cause、两种修法（`^(` 转义 / 整段加双引号）、以及"必须以 `[DONE]` 结尾 + 退出码 0 作为完成判据"的验证步骤。
+- `02_Template_Management/new_project_bat/AGENTS.md` 的「已知问题」加了对应 prevention 规则。
+- `_tracking/TODO.md` 里已有的 P1 lint 任务（"给批处理脚本加 PITFALLS 自动化检查"）补上了"括号块内未转义括号"这一检测项。
+
+**验证**: 在临时空目录里完整跑 `new_project.bat`，输出以 `[DONE] Bootstrap completed.` 结尾、退出码 0、`.gitignore` 5 条规则齐全；再在 `p2532_FUSA` 上重跑一次，同样跑完。
+
+## 2026-10-27 -- new_project.bat: 项目身份自动探测 + RTT sidecar 进 .gitignore
+
+**Context**: 在真实项目 `p2532_FUSA` 上跑完 bootstrap 后，`project.env.bat` 里仍然是 YTM32B1MD1 FlexCAN 示例的占位值（`PROJECT_NAME=Flexcan_Wakeup_Demo`、`IAR_PROJECT_FILE=Flexcan_Wakeup_Demo.ewp`），直接 `build.bat` 会报"IAR project file not found"。手工填容易填错，也没法批量套用到新项目。同时 `rtt\` + `app_rtt_log.h` 是从模板拷出来的生成物，不该进版本库。
+
+**What changed**:
+
+- 新增 `03_Helper_Libraries/detect_project_ps1/detect_project.ps1`：扫描项目树推导 5 个派生字段 —— `PROJECT_NAME` / `BOARD_NAME` 来自 `Exe\*.hex` 的文件名，`IAR_PROJECT_FILE` 是它加 `.ewp`，`IAR_PROJECT_SUBPATH` 是命中的 `.ewp` 相对项目根的目录，`MCU_FAMILY` 来自 `project.yct` 的 `project.family`。多个 hex 时优先选能与项目里 `.ewp` 同名的那个，并把全部候选打到 stdout。
+- `02_Template_Management/new_project_bat/new_project.bat`：加参数解析（新增 `--no-sync-env`）；`project.env.bat` 准备好之后调用 helper；`.gitignore` 增加 `rtt/` 和 `app_rtt_log.h`。
+- 回写 `project.env.bat` 用 ISO-8859-1 做 Latin-1 一一对应的字节替换 —— 用户加的中文注释不会被重新编码（GBK 也不会被当成 UTF-8 读坏）。只有那 5 个派生字段会被改，其余字段一个字节不动。
+- 新增 `03_Helper_Libraries/detect_project_ps1/AGENTS.md`；更新 `02_Template_Management/new_project_bat/AGENTS.md`、`MANIFEST.md`、`05_Documentation/operation_guides/01-new-project.md`、`02-project-config.md`。
+
+**验证**: `p2532_FUSA` 上 bootstrap 后，`project.env.bat` 自动变成 `PROJECT_NAME=p2532_FUSA` / `IAR_PROJECT_FILE=p2532_FUSA.ewp` / `IAR_PROJECT_SUBPATH=EWARM` / `MCU_FAMILY=YTM32B1MD1`；`.scripts\build.bat build` 随后真实跑通 IAR 编译（0 error / 2 warning，exit 0）。空目录 bootstrap 走 `[WARN]` 分支且不动 env 文件，exit 0。回写前后逐字节 diff 确认只改了 3 行。
+
+## 2026-10-27 -- J-Link 三个程序的路径分开配置 + 新增 rtt_viewer.bat
+
+**Context**: `project.env.bat` 里只有一个 `JLINK_BIN`，注释写着"JLink.exe 的路径"，但实际值指向一个不存在的 `D:\IAR_AND_JLINK\JLink_V812\JLink.exe`。用户实际用的是同目录下的 `JFlash.exe`（GUI 烧录）和 `JLinkRTTViewer.exe`（RTT 窗口），这三个是**三个不同的程序**，塞在一个字段里迟早出事。同时 RTT Viewer 的路径此前只以"打开 JLinkRTTViewer.exe"的形式散落在文档里，没有落到配置里。
+
+**What changed**:
+
+- `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`（模板）：`JLINK_BIN` 修正为 `D:\IAR_AND_JLINK\JLink\JLink.exe`（**J-Link Commander**，`flash.bat` 用 `-CommanderScript` 驱动它）；新增 `JLINK_JFLASH`（`JFlash.exe`，人工烧录，脚本不调用）和 `JLINK_RTT_VIEWER`（`JLinkRTTViewer.exe`）。注释写清三者的区别。
+- 新增 `01_Build_Automation/rtt_viewer_bat/rtt_viewer.bat`：拉起 RTT Viewer，把 `JLINK_DEVICE` / `JLINK_IF` / `JLINK_SPEED` 带进去。命令行选项名（`--device` / `--interface` / `--speed` / `--autoconnect`）是从 `JLinkRTTViewer.exe` 的二进制字符串表里核出来的；接口值按工具内置词表转小写（`swd` / `jtag` / `fine` / `usb`）。
+- 启动方式用 PowerShell `Start-Process` 而不是 cmd 的 `start`：cmd 的 `start` 会把继承的 stdout 管道交给 GUI 子进程，导致任何捕获输出的调用方（Codex、CI、管道）一直阻塞到窗口关闭。实测 `start` 下阻塞 35 s，`Start-Process` 下 0.46 s 返回。
+- `new_project.bat` 和 `update_scripts.bat` 的显式清单加入 `rtt_viewer.bat`。
+- 文档：新增 `rtt_viewer_bat/AGENTS.md`；更新 `flash_bat/AGENTS.md`（写明 `JLINK_BIN` 必须是 Commander）、`new_project_bat/AGENTS.md`、`update_scripts_bat/AGENTS.md`、`MANIFEST.md`、操作指南 01 / 02 / 11。
+
+**验证**: `p2532_FUSA` 上 `.scripts\rtt_viewer.bat` 正常拉起 Viewer（退出码 0，0.46 s 返回，进程在跑），`--no-autoconnect` 与缺配置的错误分支均返回对应退出码。三个路径在磁盘上都存在。
+
+## 2026-10-27 -- 新项目快速指引 + daily_report.bat 日期取值 bug 修复
+
+**Context**: 用户要"新项目使用这套脚本的快速指引"。动手前先在真实项目 `p2532_FUSA` 上把报告链路跑一遍，发现 `daily_report.bat` 建出来的日报文件名是 `.md` 而不是 `2026-10-27.md` —— 脚本自己的退出码是 0，完全看不出错。
+
+**What changed**:
+
+- 修 `02_Template_Management/daily_report_bat/daily_report.bat`：取当天日期的 `for /f` 没把命令用单引号包起来，cmd 把 `powershell -NoProfile -Command "..."` 当成要读的文件名，循环体一次都没执行，日期变量保持为空。改用 `build.bat` / `flash.bat` 的写法（反斜杠转义内层双引号）。修复后正确产出 `2026-10-27.md`。
+- `_tracking/PITFALLS.md` 加了 entry `15. for /f 里的命令没加引号 -> 变量静默为空`，含四种引号写法的对照表，以及"for 循环体没执行时脚本仍返回 0"这个陷阱。
+- 新增 `05_Documentation/operation_guides/00-quick-start.md`：新项目 5 分钟速通（装脚本 → 填配置 → 跑通首次编译），含日常命令速查表、自动探测 vs 手填字段对照表、5 个新项目必踩的坑、自检清单、依赖清单与移植段。链接加到 `05_Documentation/operation_guides/README.md`（阅读顺序第 0 项）、根 `README.md`、`MANIFEST.md`。
+
+**验证**: `daily_report.bat` 在 `p2532_FUSA` 上产出 `2026-10-27.md`（319 字节，退出码 0）。`for /f` 的四种引号写法做了最小复现对照，确认只有"单引号 + 反斜杠转义"和"单引号 + 单引号"两种正确。快速指引里的每条命令签名都对着脚本源码核过（build / fix_build / flash / rtt_viewer / daily / weekly / monthly / update / watcher 的参数与成功标志、报告输出文件名）。
+
+## 2026-10-27 -- 官方 SEGGER RTT 集成到 p2532_FUSA + build.bat rebuild 模式修复
+
+**Context**: 用户提供了 SEGGER 官方 RTT 库（来自同代码族的 VX11-a5 项目 `ADD_JLINK_PRINTF` 分支 commit `8257d04a`），要求按那个用法集成到 `p2532_FUSA`。仓库自带的 `rtt/segger_rtt_stub.{h,c}` 是占位实现，不实现 RTT 协议，Viewer 永远看不到东西。
+
+**What changed**:
+
+- **`p2532_FUSA` 项目侧**（不是模板仓库）：
+  - 官方 4 个文件 `SEGGER_RTT.c` / `SEGGER_RTT.h` / `SEGGER_RTT_Conf.h` / `SEGGER_RTT_printf.c`（RTT 7.86b）拷到 `app\Main\`，与 VX11 的 `Sources\Main\` 对应 —— `app\Main` 已经在 `CCIncludePath2` 里，`#include "SEGGER_RTT.h"` 直接可解析。
+  - `EWARM\p2532_FUSA.ewp` 的 **Main** group 里登记 4 个 `<file>` 条目（照 VX11 那个 commit 的做法）。
+  - `app\main.c` 在 CubeMX 的 `USER CODE BEGIN 1` 段加 `SEGGER_RTT_Init()` + 一条启动打印；开关 `APP_RTT_ENABLE` 默认为 1，量产在 IAR Defined Symbols 里置 0 即可编掉。
+  - 项目根 `AGENTS.md` 加 "## 5. 调试输出：J-Link RTT" 一节，写清只用 channel 0、以及不要再用 stub 那套。
+  - **编译验证**：0 error / 2 warning。`.map` 里 `_SEGGER_RTT` 落在 `0x1FFFC3C0`（RAM 段 `0x1fff'8400..0x2000'76ff`），`SEGGER_RTT_Init` / `SEGGER_RTT_printf` 有 Code 符号，镜像里正序 `"SEGGER RTT"` **0 处**、反序 `"TTR REGGES"` 1 处。
+- **模板仓库侧**：
+  - `01_Build_Automation/build_bat/build.bat`：`rebuild` 之前映射到 `iarbuild -rebuild`，而 **iarbuild 没有这个命令**（只有 `-clean` / `-build` / `-make` / `-jsondb` / `-ninja` / `-cstat_analyze`），一跑就报 `ERROR, Unknown command: "-rebuild" is not a valid command`。改为映射到 `-build`（iarbuild 的 `-build` 本来就是全量重建重链接）。同步改 `build_bat/AGENTS.md`、`05_Documentation/README_md/README.md`、操作指南 03 的措辞。
+  - `_tracking/PITFALLS.md` entry 13 修正：原文说"断言 `SEGGER_RTT_Init()` 编译后紧跟的 4 字节是 `SEGGER RTT`"**对 RTT 7.86b 是错的** —— 官方实现故意把控制块 ID **反向**存放（`_aInitStr[] = "\0\0\0\0\0\0TTR REGGES"`，逐字节倒着写进 `acID`），就是为了不让 J-Link 在 flash 里误搜到控制块。改成四条正确的断言，并补上"官方实现要三步才能生效（源码目录 + .ewp 登记 + include path）"和"别让 stub 和官方实现同时参与编译"。
+  - `05_Documentation/templates/rtt/segger_rtt_stub.{h,c}` 和 `templates/app_rtt_log.h` 的注释：原文说"把官方文件覆盖到 `rtt\` 就行、项目代码不用动"是错的（`rtt\` 不参与编译、而且 `app_rtt_log.h` 链的是 `rtt/segger_rtt_stub.h`）。改成实测过的 6 步流程。
+  - `05_Documentation/templates/AGENTS.md` 的"RTT 调用链"第 5 步同步更正。
+  - 操作指南 `00-quick-start.md` 的"坑 ③"换成实测过的四步集成流程。
+
+**验证**: `p2532_FUSA` 全量 `build.bat rebuild` 通过（0 error / 2 warning），`SEGGER_RTT.c` 与 `SEGGER_RTT_printf.c` 确实参与了编译。`build.bat rebuild` 修完后退出码 0。
+
+## 2026-10-27 -- AGENTS.md 改成自动生成：人工只填 project.env.bat 的 AGENTS_* 字段
+
+**Context**: 用户反馈"每个新项目里的 AGENTS.md 要填的东西太繁杂"。原设计是 bootstrap 拷一份
+带 `[FILL: ...]` 占位符的模板，然后人工逐项填 —— 编译器约束（宏、包含路径）这些本来就能从
+IAR 工程文件直接读，代码风格/架构/测试这些本来就该由模型分析代码得出，只有少数"人知道、
+机器猜不到"的事实才需要人工确认。
+
+**What changed**:
+
+- 新增 `02_Template_Management/generate_agents_bat/`：
+  - `generate_agents.ps1` —— 生成引擎。数据来自三处：`.scripts\project.env.bat` 的 `AGENTS_*` 字段（人工）、
+    IAR `.ewp`（Defined Symbols / 包含路径 / 链接脚本 / IAR 版本 / 工程分组）、源码目录树（目录结构 / 源码层 / 入口点 / 是否已集成 RTT）。
+  - `agents_template.md` —— 骨架模板（`{{PLACEHOLDER}}` 槽位）。
+  - `agents_fill_prompt.md` —— 给模型用的提示词，指定用 `codebase-onboarding` 技能，只填 `<!-- FILL:MODEL -->` 标注的三段。
+  - `generate_agents.bat` —— 薄包装，支持 `--codex`（生成后调 `codex exec`）。
+  - `AGENTS.md` —— 生成器手册。
+- `project.env.bat` 模板新增 `AGENTS_*` 区块：`AGENTS_IMPORTS` / `AGENTS_PROJECT_TYPE` / `AGENTS_CODE_STANDARD` /
+  `AGENTS_EXTRA_SYMBOLS` / `AGENTS_EXTRA_INCLUDES` / `AGENTS_REVIEW_AREAS` / `AGENTS_NOTES`。
+  **这是唯一需要人工确认的地方**；留空不会瞎猜，会在生成结果里留"待补充"占位并注明改哪个字段。
+- **导入文档**：`AGENTS_IMPORTS` 支持分号分隔的绝对路径（例如 `C:\Users\25237\.codex\AGENTS.md`），
+  生成时内联到末尾，标题层级自动下移一级（围栏内的 `#` 注释不会被误改）。文件读不到就跳过并 `[WARN]`。
+- **覆盖保护**：只在目标文件不存在、或带 `AGENTS-GENERATED-BY` 标记时直接覆盖；手工写的文件先备份成
+  `AGENTS.md.<时间戳>.bak` 再写。
+- `new_project.bat` 不再拷 `05_Documentation\AGENTS_md\AGENTS.md`，改成调生成器；四个生成器文件拷进 `.scripts\`。
+- `update_scripts.bat` 的显式清单加入这四个文件。
+- `05_Documentation\AGENTS_md\AGENTS.md` 从"待填模板"改成"生成说明"。
+- 文档：新增 `02_Template_Management/generate_agents_bat/AGENTS.md`；更新 `MANIFEST.md`、
+  `new_project_bat/AGENTS.md`、`update_scripts_bat/AGENTS.md`、操作指南 00 / 02。
+- `_tracking/PITFALLS.md` 加了 entry `16. 含中文的 .ps1 没有 BOM -> PowerShell 5.1 按 ANSI 读，解析直接失败`。
+
+**验证**: `p2532_FUSA` 上 bootstrap 后生成的 `AGENTS.md`（17.7 KB，UTF-8 BOM + LF）：
+项目背景、目录结构（5 行）、IAR 分组（按源码层聚合成 4 行）、入口点、Defined Symbols
+（`CPU_YTM32B1MD1` / `YTM32B1MD1`，从 `.ewp` 读出）、包含路径（从 `.ewp` 读出）、
+链接脚本、调试输出（自动检测到 `app/Main/SEGGER_RTT.h` 并确认已登记进 `.ewp`）、
+以及内联的全局 `C:\Users\25237\.codex\AGENTS.md`。三段 `FILL:MODEL` 占位保留给模型填。
+
+## 2026-10-27 -- AGENTS.md 接入 c-coding-style + AGENTS_* 字段补选项说明
+
+**Context**: 用户要求两件事 —— ① 新生成的代码风格遵守 `c-coding-style` 技能；
+② `project.env.bat` 里新增的 `AGENTS_*` 字段要补上"一般填什么"的备注，并列出几个可选项。
+
+**What changed**:
+
+- **代码风格接入**：
+  - `agents_template.md` 的第 6 节拆成两段 —— "新写代码的硬约束"（生成器产出，自动指向 `c-coding-style` 技能）
+    和 "现有代码的实际写法"（模型产出）。
+  - `generate_agents.ps1` 自动在本机查找技能文件（`~/.codex/skills/` 与 `~/.agents/skills/` 下的
+    `c-coding-style` / `c-coding-standard`），找到就把路径写进 AGENTS.md 的硬约束段。
+  - `agents_fill_prompt.md` 要求模型写"代码风格"段时**先读该技能的硬规则**，
+    并如实写出**现有代码与规范的差异**（老代码常常不合规，不能把不合规描述成"本项目风格"）。
+  - `AGENTS_CODE_STANDARD` 默认值改成 `c-coding-style`。
+- **`AGENTS_*` 字段补齐说明和选项**：
+  - `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` 的 `AGENTS_*` 区块，每个字段后面加了
+    "一般填什么"和可选项清单。
+  - 新增 `05_Documentation/fill_in_checklist/AGENTS_FIELDS.md` —— 中文版完整说明 + 中文选项对照表
+    （env 文件里的值建议用英文/拼音写法）。
+- **修掉一个把整条工具链打挂的坑**（PITFALLS 17）：给 env 模板的 `AGENTS_*` 注释写了中文选项之后，
+  `project.env.bat` 一加载就炸 —— **LF 行尾的 UTF-8 批处理文件，只要 `set` 的值里有中文，
+  cmd 就会解析错乱并开始执行注释片段**（报 `'xxx' is not recognized`）。
+  最小复现矩阵：纯 ASCII（LF/CRLF 都正常）；中文只在 `REM` 里（都正常）；中文在 `set` 的值里
+  （**LF 炸，CRLF 正常**）。修法：env 模板改回 ASCII（中文选项挪进新的 `.md`），
+  并让 `generate_agents.ps1` 和 `detect_project.ps1` 在发现"非 ASCII + 裸 LF"时自动转 CRLF 并 `[WARN]`。
+
+**验证**: `p2532_FUSA` 上 env 文件用 `cmd /c "call ... && echo ENV_OK"` 加载干净；
+重新生成后 AGENTS.md 的 §6 同时包含自动生成的硬约束段（带技能绝对路径）和模型填的实际写法段，
+模型内容重跑不丢。
+
+## 2026-10-28 -- build.bat: 并行度可配 + 残留 ninja.exe 防护
+
+**Context**: `p2532_FUSA` 上出现一类新失败 —— 日志里是
+`[Su007]: Unable to open the command file "...o.rsp"` 或
+`could not open file "...o.iar_deps" for writing`，而且**之后每一次 build 都失败**，
+报的还是另一种看不懂的 `opening build log: Permission denied`。
+
+**What changed**:
+
+- `01_Build_Automation/build_bat/build.bat`：
+  - 支持 `IAR_PARALLEL`（写在 `project.env.bat` 里）。非空时给 `iarbuild` 传 `-parallel N`。
+  - build 之前检测 `<IAR_PROJECT_SUBPATH>\<IAR_CONFIG>\.ninja_log` 是否被别的进程独占。
+    被占用就打印 `[ERROR] A leftover ninja.exe is holding the IAR build log` + 手工处置命令，退出码 4。
+- `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`：新增 `IAR_PARALLEL` 字段（留空 = IAR 默认）。
+- `_tracking/PITFALLS.md` 加了 entry `18. IAR 9.x 的 ninja 后端并行编译竞争 + 残留 ninja.exe 锁死后续所有 build`。
+- 文档：`01_Build_Automation/build_bat/AGENTS.md`、操作指南 03 补 `IAR_PARALLEL` 与残留进程处置。
+
+**根因**: IAR 9.x 用 ninja 驱动编译，并行时 `.o.rsp` 命令文件还没释放就被 `iccarm` 打开
+（`[Su007]`）。失败后 ninja 常常不退出，**独占**锁住 `.ninja_log`，于是后续每次 build 都
+`opening build log: Permission denied` —— 越失败越锁死，看上去像"改了代码就编不过"。
+实测同一份代码树：并行连续 4 次失败，`-parallel 1` 一次通过（0 error / 2 warning）；
+杀掉残留 ninja 后立刻编译通过。
+
+**验证**: `p2532_FUSA` 设 `IAR_PARALLEL=1` 后连续两次 `build.bat build` 退出码 0，
+无残留 `ninja.exe` / `iarbuild.exe` / `iccarm.exe`；人为留下一个持锁的 ninja 时，
+`build.bat` 正确报出残留进程提示并返回 4，而不是含糊的 Permission denied。
+
+## 2026-10-28 -- env 解析的三个坑（CRLF 的 $ / 贪婪 key / Latin-1 乱码）
+
+**Context**: 在 `p2532_FUSA` 的 `project.env.bat` 里写了一条中文备注
+（`AGENTS_NOTES`，内容含 `RTT_PRINTF_DEBUG_EN=0`），生成的 `AGENTS.md` 里却显示"暂无额外备注"。
+排查后发现三个独立的坑叠在一起，**每一个都不报错，只是静默读空**。
+
+**What changed**:
+
+- `generate_agents.ps1` 与 `detect_project.ps1` 的 env 解析正则改成
+  `(?m)^[ \t]*set[ \t]+"([A-Za-z_][A-Za-z0-9_]*)=([^"\r\n]*)"[ \t]*\r?$`：
+  - key 用明确的字符类，贪婪的 `[^"]+` 不再把值里的 `=` 吞掉
+    （原来 `AGENTS_NOTES` 的 key 被解析成 `AGENTS_NOTES=量产时加 RTT_PRINTF_DEBUG_EN`）；
+  - 结尾加 `\r?` —— .NET 多行 `$` 匹配 `\n` 之前而不是 `\r\n` 之前，
+    **CRLF 的 env 文件原来一行都匹配不上**（25 个字段全丢）。
+- env 的**内容按 UTF-8 读**（值才是对的 Unicode），CRLF 规范化改成**逐字节**做
+  （只补 `\r`，不重编码非 ASCII 字节）。原来用 Latin-1 读 + Latin-1 写，中文会被截成 `?`。
+- `_tracking/PITFALLS.md` 加了 entry `19. 解析 project.env.bat 的三个正则/编码坑`。
+
+**验证**: `p2532_FUSA` 的 env（UTF-8 无 BOM、CRLF、含中文备注）解析出 25 个字段，
+中文备注在生成的 `AGENTS.md` 第 9 节正确显示；env 仍能被 cmd 干净加载（`ENV_OK`），
+`build.bat build` 退出码 0。
+
+## 2026-10-28 -- 日志保留策略：KEEP_LOGS（默认 5）
+
+**Context**: 需求 —— "在 project.env 中设置保存最近的编译/打印 log 文件数，默认 5 个"。
+
+**What changed**:
+
+- 新增 `03_Helper_Libraries/prune_logs_ps1/prune_logs.ps1`：按 `LastWriteTime` 降序，
+  保留最新的 N 个，删掉更旧的。删不掉只打印 `[WARN]`，不中断脚本；`-DryRun` 只报不删。
+- `project.env.bat` 模板新增 `KEEP_LOGS=5`（`0` = 全部保留），并在注释里说明取值含义。
+- `common.bat` 给 `KEEP_LOGS` 兜底默认值 5（旧项目没有这个字段也能工作）。
+- `build.bat` / `flash.bat` 跑完后调用清理：
+  - 统计范围是**整个日志目录**（`build` / `clean` / `make` / `rebuild` 的日志一起排），
+    所以目录里最多 `KEEP_LOGS` 个文件；
+  - flash 清理 `flash_logs\flash_*.log`；
+  - 控制台打印 `[OK] Log retention: kept the newest N file(s), removed M old one(s)`；
+  - helper 不在时**跳过清理**，不影响构建。
+- `new_project.bat` 把 helper 部署到 `.scripts\lib\prune_logs.ps1`；
+  `update_scripts.bat` 的显式清单加入它。
+- 文档：新增 `prune_logs_ps1/AGENTS.md`；更新 `build_bat/AGENTS.md`、`flash_bat/AGENTS.md`、
+  `new_project_bat/AGENTS.md`、`update_scripts_bat/AGENTS.md`、`MANIFEST.md`、
+  操作指南 02 / 03、00-quick-start。
+
+**验证**: `p2532_FUSA` 上先造 7 个旧日志 + 27 个既有日志（合计 34），跑一次
+`build.bat build` → 编译成功（0 error / 2 warning）、`[OK] Log retention: kept the newest 5
+file(s), removed 29 old one(s)`，日志数收敛到 5；再跑一次仍是 5。
+
+## 2026-10-28 -- PROJECT_ROOT 可在 project.env.bat 里提前设置
+
+**Context**: 需求 —— "ProjectRoot 应以 .scripts 为默认路径，在 project.env 文件中提前设置"。
+
+**What changed**:
+
+- `03_Helper_Libraries/common_bat/common.bat`：
+  - `PROJECT_ROOT` 的默认值改为显式的 `_DEFAULT_PROJECT_ROOT`（= `.scripts\` 的父目录，
+    用 `pushd`/`popd` 解析，`\..\` 段被规范化掉）。
+  - `project.env.bat` 里可以写 `set "PROJECT_ROOT=..."` 覆盖它；**空值或路径不存在都会回退到默认值**
+    （模板里默认就是空值，那是最常见的情况 —— 之前的写法在空值时不会回退，
+    会让 `PROJECT_ROOT` 变成空串）。
+- `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`：文件靠前位置新增
+  `set "PROJECT_ROOT="`，注释说明什么时候需要填、留空即自动推导。
+- `02_Template_Management/new_project_bat/new_project.bat`：bootstrap 时读一次
+  `project.env.bat`，取出生效的 `PROJECT_ROOT` 用于**分析哪棵树**
+  （身份探测、生成 `AGENTS.md`）；**文件仍拷到脚本运行目录**。覆盖生效时打
+  `[INFO] project.env.bat points PROJECT_ROOT at <path>`。
+- 文档：`common_bat/AGENTS.md`、`new_project_bat/AGENTS.md`、操作指南 02。
+
+**验证**: 构造"脚本目录"与"项目目录"分离的布局 —— `.scripts\` 放在 `tools\`，env 里
+`PROJECT_ROOT` 指向 `proj\`：bootstrap 打 `[INFO] project.env.bat points PROJECT_ROOT at ...`，
+身份探测在 `proj\` 里找到 `Exe\mycar.hex`（生成的 AGENTS.md 里项目代号 = `mycar`），
+`AGENTS.md` / `.gitignore` / `rtt\` 都写到 `proj\`。三种取值都验过：
+有效路径 → 生效；空值 → 回退默认；不存在的路径 → 回退默认。
+
 ## 2026-07-16 -- Encoding fix: UTF-8 BOM on Chinese .md files
 
 **Context**: 用户报修 operation guides 和其它文档的中文乱码。字节本身是合法的 UTF-8，但 Windows 工具（Notepad、某些 Markdown 渲染器）不自动 sniff UTF-8，加上 Windows PowerShell 5.1 的 `Set-Content -Encoding utf8` 写的是无 BOM 的 UTF-8，编辑器回退到 GBK 解码产生乱码。次要原因：同一次写的混合 CRLF/LF 行尾破坏了 Git 的行尾一致性。
