@@ -24,16 +24,18 @@
 |---|---|
 | 无参数 / `build` | 标准编译 |
 | `clean` | 清理中间文件 |
-| `rebuild` | 清理后完整编译 |
+| `rebuild` | 全量重新编译（与 `build` 等价） |
 | `make` | 增量构建 |
 
 ## 执行过程
 
 1. `common.bat` 读取项目配置。
 2. 拼接 `.ewp` 完整路径。
-3. 生成时间戳日志名。
-4. 执行 `iarbuild <project> -<mode> <config>`。
-5. 返回 IAR 的退出码。
+3. 检查 `<IAR_PROJECT_SUBPATH>\<IAR_CONFIG>\.ninja_log` 有没有被残留的 `ninja.exe` 独占
+   （有就报可操作的错误并退出码 4，见「常见问题」）。
+4. 生成时间戳日志名。
+5. 执行 `iarbuild <project> -<mode> <config> [-parallel N]`。
+6. 返回 IAR 的退出码。
 
 ## 输出与成功标志
 
@@ -43,7 +45,44 @@
 Get-ChildItem .\build_logs\*.log | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 ```
 
+## 日志保留
+
+`project.env.bat` 里的 `KEEP_LOGS` 控制每个日志目录保留几个文件（默认 `5`，`0` = 全留）：
+
+```bat
+set "KEEP_LOGS=5"
+```
+
+每次 build 跑完，最旧的会被删掉，控制台打印一行：
+
+```
+[OK] Log retention: kept the newest 5 file(s), removed 2 old one(s): build_...log, ...
+```
+
+统计范围是**整个日志目录**（`build` / `clean` / `make` / `rebuild` 的日志一起排），
+所以目录里最多 `KEEP_LOGS` 个文件。烧录日志（`flash_logs\`）同理。
+
 ## 常见问题
+
+- **`[ERROR] A leftover ninja.exe is holding the IAR build log`（退出码 4）**
+  上一次 build 失败后留下了 `ninja.exe`，它独占锁住了 IAR 的 build log。
+  先清掉再重跑：
+
+  ```powershell
+  tasklist /FI "IMAGENAME eq ninja.exe"
+  taskkill /IM ninja.exe /F        # 确认命令行是本项目的再杀
+  .\.scripts\build.bat build
+  ```
+
+- **`[Su007]: Unable to open the command file "....o.rsp"` 或
+  `could not open file "....o.iar_deps" for writing`**
+  IAR 9.x 的 ninja 后端并行编译时的竞争。设 `IAR_PARALLEL=1` 走串行可以稳定避开：
+
+  ```bat
+  set "IAR_PARALLEL=1"
+  ```
+
+  写进 `.scripts\project.env.bat` 即可。两条都记在 `_tracking/PITFALLS.md` entry 18。
 
 - IAR 命令能单独运行但脚本失败：检查带空格路径是否完整写在变量中。
 - 日志为空：检查日志目录写权限。

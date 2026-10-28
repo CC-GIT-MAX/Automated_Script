@@ -130,7 +130,7 @@ set "IAR_CONFIG=FLASH"
 
 ```bat
 .scripts\build.bat            REM 默认 build
-.scripts\build.bat rebuild    REM clean + build
+.scripts\build.bat rebuild    REM full rebuild (same as build)
 .scripts\build.bat clean      REM 只清中间文件
 ```
 

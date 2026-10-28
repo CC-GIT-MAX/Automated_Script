@@ -87,7 +87,8 @@ build.bat build
 
 ## RTT Viewer 侧流程
 
-1. 打开 SEGGER J-Link 配套的 `JLinkRTTViewer.exe`（一般在 JLink 安装目录下）。
+1. 打开 SEGGER J-Link 配套的 `JLinkRTTViewer.exe`（路径在 `project.env.bat` 的 `JLINK_RTT_VIEWER`）。
+   直接跑 `.scripts\rtt_viewer.bat` 就能把窗口拉起来，芯片型号、接口、速度会自动带进去。
 2. Connection: `SWD`、Speed `4000`、Device 与 `JLINK_DEVICE` 一致。
 3. 启动 Viewer 并按它的提示点 OK。Viewer 自动定位 RTT 控制块。
 4. 立刻跑：

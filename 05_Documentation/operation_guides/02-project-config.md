@@ -13,6 +13,7 @@ notepad .\.scripts\project.env.bat
 至少确认以下字段：
 
 ```bat
+set "PROJECT_ROOT="
 set "PROJECT_NAME=MyProject"
 set "MCU_FAMILY=YTM32B1MD1"
 set "IAR_BIN=D:\IAR_AND_JLINK\IAR_IDE\common\bin\iarbuild.exe"
@@ -22,6 +23,80 @@ set "IAR_CONFIG=FLASH"
 set "LOG_DIR=build_logs"
 ```
 
+其中 `PROJECT_NAME` / `BOARD_NAME` / `IAR_PROJECT_FILE` / `IAR_PROJECT_SUBPATH` / `MCU_FAMILY` 这 5 个字段在 bootstrap 时会**自动探测并填好**（见[新项目初始化](01-new-project.md#项目身份自动探测)）。手填只需要关注：
+
+```bat
+set "IAR_BIN=D:\IAR_AND_JLINK\IAR_IDE\common\bin\iarbuild.exe"
+set "JLINK_BIN=D:\IAR_AND_JLINK\JLink\JLink.exe"
+set "JLINK_JFLASH=D:\IAR_AND_JLINK\JLink\JFlash.exe"
+set "JLINK_RTT_VIEWER=D:\IAR_AND_JLINK\JLink\JLinkRTTViewer.exe"
+set "JLINK_DEVICE=YTM32B1MD1"
+set "IAR_CONFIG=FLASH"
+set "IAR_PARALLEL=1"
+set "KEEP_LOGS=5"
+```
+
+`PROJECT_ROOT` **留空即可** —— 默认由 `.scripts\` 的位置推导（它的父目录就是项目根）。
+只有当项目被移动、或者 `.scripts\` 放在项目树之外时，才在这里填绝对路径；
+填了不存在的路径会自动回退到默认值。
+
+`IAR_PARALLEL` 一般留空（用 IAR 默认并行度）。**如果编译偶发报
+`[Su007]: Unable to open the command file` 或 `could not open file "...o.iar_deps" for writing`**，
+把它设成 `1` 走串行即可 —— 那是 IAR 9.x 的 ninja 后端在并行编译时的竞争（`_tracking/PITFALLS.md` entry 18）。
+
+`KEEP_LOGS` 控制每个日志目录（`build_logs\` / `flash_logs\`）保留几个文件，默认 `5`。
+`0` = 全部保留。
+
+三个 J-Link 程序是**三个不同的 exe**，别混：
+
+| 字段 | 程序 | 谁用 |
+|---|---|---|
+| `JLINK_BIN` | `JLink.exe`（J-Link **Commander**） | `flash.bat` 用 `-CommanderScript` 驱动它烧录 —— **必须是 Commander** |
+| `JLINK_JFLASH` | `JFlash.exe`（J-Flash GUI） | 人工烧录用，脚本不调用 |
+| `JLINK_RTT_VIEWER` | `JLinkRTTViewer.exe` | `.scripts\rtt_viewer.bat` 拉起它看实时 RTT 输出 |
+
+把 `JLINK_BIN` 指到 `JFlash.exe` 会让 `flash.bat` 直接失效：J-Flash 不认 `-autoconnect` / `-CommanderScript`，要用它得先做 `.jflash` 工程文件。
+
+## AGENTS.md 的输入也在这个文件里
+
+项目根的 `AGENTS.md` 是**生成的**。所有需要人工确认的内容集中在 `project.env.bat` 末尾的
+`AGENTS_*` 字段里：
+
+```bat
+set "AGENTS_IMPORTS=C:\Users\25237\.codex\AGENTS.md"
+set "AGENTS_PROJECT_TYPE=车载 BCM 控制器"
+set "AGENTS_CODE_STANDARD=MISRA-C 2012 + C99"
+set "AGENTS_EXTRA_SYMBOLS="
+set "AGENTS_EXTRA_INCLUDES="
+set "AGENTS_REVIEW_AREAS="
+set "AGENTS_NOTES="
+```
+
+| 字段 | 用途 |
+|---|---|
+| `AGENTS_IMPORTS` | 分号分隔的绝对路径，生成时把文档内联进 AGENTS.md |
+| `AGENTS_PROJECT_TYPE` | 一句话项目描述 |
+| `AGENTS_CODE_STANDARD` | 代码标准 |
+| `AGENTS_EXTRA_SYMBOLS` | 额外的 Defined Symbols（追加到自动读出的后面） |
+| `AGENTS_EXTRA_INCLUDES` | 额外的包含路径 |
+| `AGENTS_REVIEW_AREAS` | 必须 senior review 的模块（留空用默认清单） |
+| `AGENTS_NOTES` | 自由备注 |
+
+每个字段"一般填什么"和可选项清单见
+[AGENTS.md 字段填写说明](../fill_in_checklist/AGENTS_FIELDS.md)。
+
+> **注意**：`project.env.bat` 要保持 **ASCII**。LF 行尾 + `set` 值里有中文会让 cmd 解析错乱，
+> 表现为脚本报 `'xxx' is not recognized`（PITFALLS 17）。中文说明写在 `.md` 里，别写进 env 文件。
+
+改完重跑：
+
+```powershell
+.\.scripts\generate_agents.bat             # 只按配置重新生成
+.\.scripts\generate_agents.bat --codex     # 生成 + 让 Codex 用 codebase-onboarding 补齐代码分析段
+```
+
+详见[新项目快速指引](00-quick-start.md#第-3-步--填-projectenvbat-里的-agents_-字段2-分钟)。
+
 ## 如何确认参数
 
 - `IAR_BIN`：在 IAR 安装目录搜索 `iarbuild.exe`，通常位于 `common\bin`。
@@ -29,6 +104,18 @@ set "LOG_DIR=build_logs"
 - `IAR_PROJECT_FILE`：`.ewp` 文件名，不包含目录。
 - `IAR_CONFIG`：IAR 顶部 Configuration 下拉框中的名称，例如 `FLASH`，大小写保持一致。
 - `MCU_FAMILY`：芯片型号，例如 `YTM32B1MD1`；供 Codex 理解上下文。
+
+自动探测的字段对不对，看 bootstrap 的输出行：
+
+```
+[OK]   PROJECT_NAME         = p2532_FUSA
+[OK]   BOARD_NAME           = p2532_FUSA
+[OK]   IAR_PROJECT_FILE     = p2532_FUSA.ewp
+[OK]   IAR_PROJECT_SUBPATH  = EWARM
+[OK]   MCU_FAMILY           = YTM32B1MD1
+```
+
+不对就手动改。**注意：每次重新 bootstrap 都会把这 5 个字段刷回探测结果**，改完想保留就加 `--no-sync-env`，或者改完就别再跑 bootstrap。
 
 ## 验证
 

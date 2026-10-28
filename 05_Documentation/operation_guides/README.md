@@ -4,6 +4,7 @@
 
 ## 推荐阅读顺序
 
+0. [**新项目快速指引（5 分钟速通）**](00-quick-start.md) —— 新项目从这里开始
 1. [新项目初始化](01-new-project.md)
 2. [项目参数配置](02-project-config.md)
 3. [IAR 自动编译](03-build.md)

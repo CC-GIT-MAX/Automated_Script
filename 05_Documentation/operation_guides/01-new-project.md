@@ -26,6 +26,29 @@ cd /d D:\working_file\MyProject
 
 如果 `.scripts\` 已存在，输入 `Y` 会更新受管理脚本；输入 `N` 取消。已有的 `.scripts\project.env.bat` 和项目根目录 `AGENTS.md` 会保留。
 
+## 项目身份自动探测
+
+bootstrap 完成后，脚本会扫描项目树，把 `project.env.bat` 里这几个**派生字段**自动填好：
+
+| 字段 | 来源 |
+|---|---|
+| `PROJECT_NAME` / `BOARD_NAME` | 项目里 `Exe\` 目录下的 `*.hex` 文件名（去扩展名） |
+| `IAR_PROJECT_FILE` | 同上 + `.ewp` |
+| `IAR_PROJECT_SUBPATH` | 命中的 `.ewp` 相对项目根的目录 |
+| `MCU_FAMILY` | `project.yct` 里的 `project.family` 字段 |
+
+多个 `.hex` 时（比如同时有主镜像和 flash-test 镜像），优先选**能与项目里某个 `.ewp` 同名**的那个，并在控制台列出全部候选。
+
+`project.env.bat` 已存在时只刷新上面这几个字段，`IAR_BIN` / `JLINK_BIN` / `JLINK_DEVICE` / `IAR_CONFIG` 等**需要你自己填的字段不会被动**。
+
+检测不到（项目里还没有 `Exe\*.hex`，或者没有 `project.yct`）时控制台会打 `[WARN]`，`project.env.bat` 保持原样，需要手填。
+
+不想让脚本改 `project.env.bat` 就加 `--no-sync-env`：
+
+```powershell
+& "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\02_Template_Management\new_project_bat\new_project.bat" --no-sync-env
+```
+
 ## 生成文件
 
 - `.scripts\build.bat`
@@ -34,12 +57,15 @@ cd /d D:\working_file\MyProject
 - `.scripts\weekly_report.bat`、`.scripts\weekly_report.ps1`
 - `.scripts\monthly_report.bat`、`.scripts\monthly_report.ps1`
 - `.scripts\auto_build_watcher.ps1`
+- `.scripts\rtt_viewer.bat`
 - `.scripts\update.bat`
 - `.scripts\lib\common.bat`
 - `.scripts\project.env.bat`
 - 项目根目录 `AGENTS.md`
 
 同时向 `.gitignore` 加入配置、日志、报告和备份目录。
+
+另外 `rtt\` 和 `app_rtt_log.h` 也会被加进 `.gitignore` —— 这两个是从模板拷出来的生成物。如果你打算把官方 SEGGER RTT 实现提交进仓库，先把它们从 `.gitignore` 里去掉。
 
 ## 成功标志
 
@@ -66,12 +92,14 @@ cd /d D:\working_file\MyProject
 | `01_Build_Automation\build_bat\build.bat` | `.scripts\build.bat` |
 | `01_Build_Automation\fix_build_bat\fix_build.bat` | `.scripts\fix_build.bat` |
 | `03_Helper_Libraries\common_bat\common.bat` | `.scripts\lib\common.bat` |
+| `03_Helper_Libraries\detect_project_ps1\detect_project.ps1` | 不部署 —— 只在 bootstrap 时从模板侧调用 |
 | `02_Template_Management\daily_report_bat\daily_report.bat` | `.scripts\daily_report.bat` |
 | `02_Template_Management\weekly_report_bat\weekly_report.bat` | `.scripts\weekly_report.bat` |
 | `02_Template_Management\weekly_report_bat\weekly_report.ps1` | `.scripts\weekly_report.ps1` |
 | `02_Template_Management\monthly_report_bat\monthly_report.bat` | `.scripts\monthly_report.bat` |
 | `02_Template_Management\monthly_report_bat\monthly_report.ps1` | `.scripts\monthly_report.ps1` |
 | `04_File_Watcher\auto_build_watcher_ps1\auto_build_watcher.ps1` | `.scripts\auto_build_watcher.ps1` |
+| `01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat` | `.scripts\rtt_viewer.bat` |
 | `02_Template_Management\update_bat\update.bat` | `.scripts\update.bat` |
 | `06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat` | `.scripts\project.env.bat`（若不存在则拷贝） |
 | `05_Documentation\AGENTS_md\AGENTS.md` | 项目根目录 `AGENTS.md`（若不存在则拷贝） |
@@ -90,6 +118,8 @@ Copy-Item -Path "D:\working_file\WorkSpace\scripts\Automated_Script_Summary" `
 ```powershell
 test-path "D:\new-shared-template\02_Template_Management\new_project_bat\new_project.bat"   REM 入口存在
 test-path "D:\new-shared-template\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1"    REM 比较脚本存在
+test-path "D:\new-shared-template\03_Helper_Libraries\detect_project_ps1\detect_project.ps1" REM 身份探测脚本存在
+test-path "D:\new-shared-template\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat"        REM RTT 启动器存在
 test-path "D:\new-shared-template\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat"   REM 环境样例存在
 ```
 
