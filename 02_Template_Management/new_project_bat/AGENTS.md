@@ -17,6 +17,7 @@ C:\path\to\template\new_project.bat
 | 参数 | 作用 |
 |---|---|
 | `--no-sync-env` | 不做项目身份自动探测，也不刷新 `project.env.bat` 里的派生字段 |
+| `--private` | 私有模式：`.scripts\` 和生成的 `AGENTS.md` 全部留在本地，不进版本库（`.gitignore` 里加 `.scripts/` 和 `AGENTS.md`）。个人定制调试脚本用这个 |
 
 如果 `.scripts\` 已经存在，会提示：
 

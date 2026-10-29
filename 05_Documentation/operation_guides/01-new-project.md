@@ -49,6 +49,29 @@ bootstrap 完成后，脚本会扫描项目树，把 `project.env.bat` 里这几
 & "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\02_Template_Management\new_project_bat\new_project.bat" --no-sync-env
 ```
 
+## 私有模式：脚本和文档只留本地
+
+这套脚本常常被当**个人定制的调试工具**用 —— 那它装出来的东西就不该进项目的版本库。
+加 `--private`：
+
+```powershell
+& "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\02_Template_Management\new_project_bat\new_project.bat" --private
+```
+
+效果：
+
+- `.gitignore` 里追加 `.scripts/` 和 `AGENTS.md` —— 脚本、生成的 `AGENTS.md`、报告、日志全在本地；
+- 其它行为不变（脚本照常生成、照常能用）。
+
+**已经在版本库里的旧脚本要单独取消跟踪一次**（文件不会从磁盘删掉）：
+
+```powershell
+git rm -r --cached .scripts
+git rm --cached AGENTS.md
+```
+
+之后 `git status` 里只会看到 `.gitignore` 的改动，和一条"这些文件不再跟踪"的删除记录。
+
 ## 生成文件
 
 - `.scripts\build.bat`

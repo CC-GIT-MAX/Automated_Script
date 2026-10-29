@@ -36,14 +36,74 @@
 4. 生成时间戳日志名。
 5. 执行 `iarbuild <project> -<mode> <config> [-parallel N]`。
 6. 返回 IAR 的退出码。
+7. **质量门禁**：IAR 退出码为 0 时，再读日志里的 warning / error 计数，和基线比对
+   （见下节）。不通过就把退出码换成 5。
 
 ## 输出与成功标志
 
-日志示例：`build_logs\build_20260714_091500.log`。退出码 `0` 表示成功；非零表示失败。出现失败时先打开最新日志：
+日志示例：`build_logs\build_20260714_091500.log`。
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | IAR 退出码 0 **且** 质量门禁通过 |
+| 1 | IAR 编译失败（有 error） |
+| 3 | `.ewp` 找不到 |
+| 4 | 残留 `ninja.exe` 锁住了 IAR 的 build log |
+| 5 | 编译过了，但质量门禁没过（新增 warning，或有 error） |
+| 99 | `lib\common.bat` 加载失败 |
+
+出现失败时先打开最新日志：
 
 ```powershell
 Get-ChildItem .\build_logs\*.log | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 ```
+
+## 质量门禁：不能新增 warning，error 必须是 0
+
+IAR 的退出码只反映 error —— **warning 照常返回 0**。所以脚本额外加一道门禁，
+判断这次编译有没有比改动前更差：
+
+```
+X2 = 这次的 warning 数     X1 = 改动前的 warning 数（基线）
+Y2 = 这次的 error 数       Y1 = 改动前的 error 数（基线）
+
+X2 > X1  或  Y2 > Y1   →  失败（退出码 5）
+X2 <= X1 且 Y2 <= Y1   →  通过
+```
+
+基线写在 `project.env.bat`：
+
+```bat
+set "IAR_WARN_BASELINE=2"
+set "IAR_ERROR_BASELINE=0"
+```
+
+两个默认值都是 `0`，也就是"**不许新增 warning、error 必须是 0**"。
+基线取**改动之前**那棵树编译出来的计数；第一次接入时，先在干净树上编译一次，
+把打印出来的计数填进去。
+
+门禁不通过时输出长这样：
+
+```
+[iar] warnings: 2 (baseline 0)   errors: 0 (baseline 0)
+[FAIL] New warnings: 2 > 0 (baseline).
+       Fix them and build again. The offending lines:
+       D:\...\StartupTest.c(429) : Warning[Pe223]: function "PRINTF" declared implicitly
+[HINT] To accept the current state as the new baseline, set in project.env.bat:
+         set "IAR_WARN_BASELINE=2"
+```
+
+**脚本不会自动改 `project.env.bat`**。要接受当前状态，把 `[HINT]` 里那行抄进去；
+不想接受，就去修代码里的 warning。
+
+计数来自 IAR 日志末尾的汇总行：
+
+```
+Total number of errors: 0
+Total number of warnings: 2
+```
+
+`clean` 模式不编译、没有汇总行，跳过门禁。
 
 ## 日志保留
 
@@ -113,6 +173,7 @@ set "KEEP_LOGS=5"
 |---|---|
 | `01_Build_Automation\build_bat\build.bat` | `.scripts\build.bat` |
 | `03_Helper_Libraries\common_bat\common.bat` | `.scripts\lib\common.bat` |
+| `03_Helper_Libraries\iar_log_check_ps1\iar_log_check.ps1` | `.scripts\lib\iar_log_check.ps1` |
 | `06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat` | `.scripts\project.env.bat` |
 
 ### 一次性移植命令
@@ -121,6 +182,7 @@ set "KEEP_LOGS=5"
 mkdir .scripts\lib 2>nul
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\01_Build_Automation\build_bat\build.bat" .scripts\build.bat
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\common_bat\common.bat" .scripts\lib\common.bat
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\iar_log_check_ps1\iar_log_check.ps1" .scripts\lib\iar_log_check.ps1
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat" .scripts\project.env.bat
 notepad .scripts\project.env.bat
 ```
@@ -132,6 +194,7 @@ test -f .scripts\build.bat                                  REM 主入口存在
 test -f .scripts\lib\common.bat                             REM 环境加载器存在
 test -f .scripts\project.env.bat                            REM 配置存在
 type .scripts\project.env.bat | findstr IAR_BIN             REM 含 IAR 路径
+test -f .scripts\lib\iar_log_check.ps1                      REM 质量门禁 helper 存在
 .scripts\build.bat build                                    REM 退出码必须为 0
 .scripts\build.bat clean                                    REM 退出码必须为 0
 ```

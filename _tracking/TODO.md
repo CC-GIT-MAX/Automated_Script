@@ -4,7 +4,7 @@
 
 ## P0 -- Critical（先做这些）
 
-- [ ] **在第二真实项目上验证 `build.bat flash` 全链路**（不要用 `YTM32B1MD1_FlexCAN` reference）。确认：`flash.bat` 写入了预期镜像，`--verify` 返回 0，`flash_logs/flash_*.log` 含 `Verification successful`，per-project 的 `.scripts\update.bat --apply` 在首次跑时不会删 `flash.bat`。Owner: TBD, est. 2 hours.
+- [ ] **在第二真实项目上验证 `build.bat flash` 全链路**（不要用 `YTM32B1MD1_FlexCAN` reference）。确认：`flash.bat` 写入了预期镜像，`--verify` 返回 0，`flash_logs/flash_*.log` 里 `loadfile` 后面是单独的 `O.K.`，且 `J-Link: Flash download:` 那行要么含 `Verify:`（烧了并读回比对），要么是 `Skipped. Contents already match`（片内已一致，compare 阶段已比对）（2026-10-28 起判据改成这个 —— Commander 没有 `verify` 命令，`Verification successful` 是 J-Flash 的措辞，见 PITFALLS 20），per-project 的 `.scripts\update.bat --apply` 在首次跑时不会删 `flash.bat`。Owner: TBD, est. 2 hours.
 
 - [ ] **确认 RTT Viewer 在真实会话里能看到项目输出。** **部分完成（2026-10-27）**：官方 RTT 7.86b 已集成进 `p2532_FUSA`（文件在 `app\Main\`、已登记进 `.ewp`、编译通过、控制块落在 RAM）。剩下的是硬件验证：接板子 → `.scripts\build.bat flash` → `.scripts\rtt_viewer.bat`，确认 channel-0 buffer 在滚动。注意官方实现把控制块 ID 反向存放，所以"镜像里搜不到 `SEGGER RTT`"是正常的。其它项目按 `_tracking/PITFALLS.md` entry 13 的四步流程集成。Owner: TBD, est. 1 hour.
 
@@ -28,6 +28,8 @@
 - [ ] **决定是否移除现有的 `update_bat/update.bat` 包装。** 项目内包装指向 `C:\Users\25237\Documents\Codex\...`——这个路径是机器特定的。要么改成自动发现机制，要么文档化 per-project 编辑步骤。-- Owner: TBD, est. 30 min
 
 - [ ] **集中化 `--no-codex` 标志翻译。** 现在在 `weekly_report.bat` 和 `monthly_report.bat` 里重复。挪到共用的 `lib\translate_args.bat`（或直接到 `lib\common.bat`）。-- Owner: TBD, est. 1 hour
+
+- [ ] **给 `jlink_result.ps1` 加真正的二次读回校验。** 现在 `--verify` 判的是 J-Link 自己在 `loadfile` 里的 `Verify:` 阶段（读回比对），不是独立第二次读回。想更强的话：`SaveBin` 把 flash 区读回来，跟镜像逐字节比（`.out` 是 ELF32，可以自己解 program header 拿到每段的地址和内容）。同时加 `-ExpectDevice <name>`：配置名和实际芯片不一致时判失败，而不是只打一行提示。-- Owner: TBD, est. 3 hours
 
 - [ ] **给批处理脚本加 PITFALLS 自动化检查。** 加一个 smoke-test/lint 脚本，检测重复 label、BOM 字节、缺失配套 PowerShell 文件、`if () (...)` 内的 `exit /b`、括号块内 `echo` 的未转义 `(` / `)`（PITFALLS 14）。最后一项要能区分"块内未转义"和"顶层普通 echo"—— 顶层 `echo` 带括号是安全的。-- Owner: TBD, est. 2 hours
 

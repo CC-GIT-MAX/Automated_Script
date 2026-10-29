@@ -5,6 +5,8 @@ REM  Bootstrap a new IAR project for Codex automation
 REM
 REM  Usage (run from the target project root):
 REM      D:\path\to\Automated_Script_Summary\02_Template_Management\new_project_bat\new_project.bat
+REM      new_project.bat --private    REM keep .scripts\ and the generated
+REM                                    REM AGENTS.md local (never committed)
 REM ============================================================
 
 setlocal
@@ -15,21 +17,29 @@ set "PROJECT_ROOT=%CD%"
 set "SCRIPTS_DIR=%PROJECT_ROOT%\.scripts"
 set "EXIT_CODE=0"
 set "SYNC_ENV=1"
+set "PRIVATE=0"
 
 REM ---- Argument parsing (%~dp0 is already cached above) ----
-:PARSE_ARGS
-if "%~1"=="" goto :PARSE_DONE
-if /i "%~1"=="--no-sync-env" set "SYNC_ENV=0"
-shift
-goto :PARSE_ARGS
-:PARSE_DONE
+REM A for loop over %* is used instead of a shift/goto loop: a goto whose
+REM target label sits ABOVE the goto is not found reliably by cmd.
+REM See PITFALLS 23.
+for %%A in (%*) do (
+    if /i "%%~A"=="--no-sync-env" set "SYNC_ENV=0"
+    if /i "%%~A"=="--private" set "PRIVATE=1"
+)
 
 set "BUILD_SRC=%REPO_ROOT%\01_Build_Automation\build_bat\build.bat"
 set "FIX_SRC=%REPO_ROOT%\01_Build_Automation\fix_build_bat\fix_build.bat"
 set "FLASH_SRC=%REPO_ROOT%\01_Build_Automation\flash_bat\flash.bat"
 set "RTT_VIEWER_SRC=%REPO_ROOT%\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat"
+set "RTT_LOGGER_SRC=%REPO_ROOT%\01_Build_Automation\rtt_logger_bat\rtt_logger.bat"
 set "COMMON_SRC=%REPO_ROOT%\03_Helper_Libraries\common_bat\common.bat"
 set "PRUNE_SRC=%REPO_ROOT%\03_Helper_Libraries\prune_logs_ps1\prune_logs.ps1"
+set "JLINK_RESULT_SRC=%REPO_ROOT%\03_Helper_Libraries\jlink_result_ps1\jlink_result.ps1"
+set "JLINK_DEVICE_SRC=%REPO_ROOT%\03_Helper_Libraries\jlink_device_ps1\jlink_device.ps1"
+set "JLINK_RUN_SRC=%REPO_ROOT%\03_Helper_Libraries\jlink_run_ps1\jlink_run.ps1"
+set "IAR_LOG_CHECK_SRC=%REPO_ROOT%\03_Helper_Libraries\iar_log_check_ps1\iar_log_check.ps1"
+set "RTT_LOGGER_PS1_SRC=%REPO_ROOT%\03_Helper_Libraries\rtt_logger_ps1\rtt_logger.ps1"
 set "DETECT_SRC=%REPO_ROOT%\03_Helper_Libraries\detect_project_ps1\detect_project.ps1"
 set "DAILY_SRC=%REPO_ROOT%\02_Template_Management\daily_report_bat\daily_report.bat"
 set "WEEKLY_BAT_SRC=%REPO_ROOT%\02_Template_Management\weekly_report_bat\weekly_report.bat"
@@ -54,7 +64,7 @@ echo  Bootstrap Codex automation into:
 echo  %PROJECT_ROOT%
 echo ============================================================
 
-for %%F in ("%BUILD_SRC%" "%FIX_SRC%" "%FLASH_SRC%" "%RTT_VIEWER_SRC%" "%COMMON_SRC%" "%PRUNE_SRC%" "%DETECT_SRC%" "%DAILY_SRC%" "%WEEKLY_BAT_SRC%" "%WEEKLY_PS1_SRC%" "%MONTHLY_BAT_SRC%" "%MONTHLY_PS1_SRC%" "%WATCHER_SRC%" "%UPDATE_WRAPPER_SRC%" "%ENV_EXAMPLE_SRC%" "%GENERATE_BAT_SRC%" "%GENERATE_SRC%" "%GENERATE_TPL_SRC%" "%GENERATE_PROMPT_SRC%") do (
+for %%F in ("%BUILD_SRC%" "%FIX_SRC%" "%FLASH_SRC%" "%RTT_VIEWER_SRC%" "%RTT_LOGGER_SRC%" "%COMMON_SRC%" "%PRUNE_SRC%" "%JLINK_RESULT_SRC%" "%JLINK_DEVICE_SRC%" "%JLINK_RUN_SRC%" "%IAR_LOG_CHECK_SRC%" "%RTT_LOGGER_PS1_SRC%" "%DETECT_SRC%" "%DAILY_SRC%" "%WEEKLY_BAT_SRC%" "%WEEKLY_PS1_SRC%" "%MONTHLY_BAT_SRC%" "%MONTHLY_PS1_SRC%" "%WATCHER_SRC%" "%UPDATE_WRAPPER_SRC%" "%ENV_EXAMPLE_SRC%" "%GENERATE_BAT_SRC%" "%GENERATE_SRC%" "%GENERATE_TPL_SRC%" "%GENERATE_PROMPT_SRC%") do (
     if not exist "%%~fF" (
         echo [ERROR] Required template file missing: %%~fF
         set "EXIT_CODE=1"
@@ -76,8 +86,14 @@ copy /Y "%BUILD_SRC%" "%SCRIPTS_DIR%\build.bat" > nul
 copy /Y "%FIX_SRC%" "%SCRIPTS_DIR%\fix_build.bat" > nul
 copy /Y "%FLASH_SRC%" "%SCRIPTS_DIR%\flash.bat" > nul
 copy /Y "%RTT_VIEWER_SRC%" "%SCRIPTS_DIR%\rtt_viewer.bat" > nul
+copy /Y "%RTT_LOGGER_SRC%" "%SCRIPTS_DIR%\rtt_logger.bat" > nul
 copy /Y "%COMMON_SRC%" "%SCRIPTS_DIR%\lib\common.bat" > nul
 copy /Y "%PRUNE_SRC%" "%SCRIPTS_DIR%\lib\prune_logs.ps1" > nul
+copy /Y "%JLINK_RESULT_SRC%" "%SCRIPTS_DIR%\lib\jlink_result.ps1" > nul
+copy /Y "%JLINK_DEVICE_SRC%" "%SCRIPTS_DIR%\lib\jlink_device.ps1" > nul
+copy /Y "%JLINK_RUN_SRC%" "%SCRIPTS_DIR%\lib\jlink_run.ps1" > nul
+copy /Y "%IAR_LOG_CHECK_SRC%" "%SCRIPTS_DIR%\lib\iar_log_check.ps1" > nul
+copy /Y "%RTT_LOGGER_PS1_SRC%" "%SCRIPTS_DIR%\lib\rtt_logger.ps1" > nul
 copy /Y "%DAILY_SRC%" "%SCRIPTS_DIR%\daily_report.bat" > nul
 copy /Y "%WEEKLY_BAT_SRC%" "%SCRIPTS_DIR%\weekly_report.bat" > nul
 copy /Y "%WEEKLY_PS1_SRC%" "%SCRIPTS_DIR%\weekly_report.ps1" > nul
@@ -158,7 +174,21 @@ findstr /X /C:"rtt/" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo rtt/>> "%GITIGNORE%"
 findstr /X /C:"app_rtt_log.h" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo app_rtt_log.h>> "%GITIGNORE%"
+findstr /X /C:"logs/" "%GITIGNORE%" > nul 2>&1
+if errorlevel 1 echo logs/>> "%GITIGNORE%"
 echo [OK] Runtime output entries are present in .gitignore.
+
+REM ---- Private mode: the scripts and the generated docs stay local ----
+REM Personal debug setups are not meant to be shared: nothing this tool
+REM installs should ever reach the project repository.
+if "%PRIVATE%"=="1" (
+    findstr /X /C:".scripts/" "%GITIGNORE%" > nul 2>&1
+    if errorlevel 1 echo .scripts/>> "%GITIGNORE%"
+    findstr /X /C:"AGENTS.md" "%GITIGNORE%" > nul 2>&1
+    if errorlevel 1 echo AGENTS.md>> "%GITIGNORE%"
+    echo [OK] Private mode: .scripts\ and the generated AGENTS.md stay local, never committed.
+    echo       Run "git rm -r --cached .scripts" once if the scripts were committed before.
+)
 
 echo.
 echo [DONE] Bootstrap completed.

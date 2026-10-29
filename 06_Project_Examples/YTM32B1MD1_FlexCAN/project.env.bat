@@ -39,6 +39,15 @@ set "IAR_PARALLEL="
 REM ---- IAR output image extension used by flash.bat to locate the image ----
 set "IAR_OUTPUT_EXT=.out"
 
+REM ---- Build quality gate (consumed by build.bat) ----
+REM   The build passes only if it introduces no NEW warnings and no errors:
+REM     warnings_after <= IAR_WARN_BASELINE  and  errors_after <= IAR_ERROR_BASELINE
+REM   The baselines are the counts the tree had BEFORE the change (0 = clean tree).
+REM   build.bat prints the current counts and the line to copy here when it fails.
+REM   Use the counts from a build of the unmodified tree as the starting point.
+set "IAR_WARN_BASELINE=0"
+set "IAR_ERROR_BASELINE=0"
+
 REM ---- Output ----
 set "LOG_DIR=build_logs"
 
@@ -56,20 +65,39 @@ REM                     -CommanderScript, so this MUST be the commander.
 REM                     J-Flash is a different program -- see JLINK_JFLASH.
 REM   JLINK_JFLASH      J-Flash GUI (JFlash.exe). Manual flashing; not called by scripts.
 REM   JLINK_RTT_VIEWER  J-Link RTT Viewer (JLinkRTTViewer.exe). Live RTT output window.
-REM   JLINK_DEVICE      J-Link device name (matches 'Options > Device' in IAR)
+REM   JLINK_RTT_LOGGER  J-Link RTT Logger (JLinkRTTLogger.exe). Records the RTT
+REM                     stream into a file from the command line; used by
+REM                     rtt_logger.bat. The RTT Viewer cannot do this from the
+REM                     command line (its logging is GUI only), and with the
+REM                     logger the firmware needs no log buffer of its own.
+REM   JLINK_DEVICE      J-Link device name -- the EXACT name from the J-Link
+REM                     device list, NOT the IAR 'Options > Device' name.
+REM                     For YTM32B1MD1 the J-Link names are
+REM                     YTM32B1MD14G0MLHT / YTM32B1MD14G0MLLT; the IAR
+REM                     name (YTM32B1MD1) is only a prefix and J-Link then
+REM                     picks one of them on its own. flash.bat prints the
+REM                     chip it really used and fails (exit 3) if J-Link had
+REM                     to ask the operator to pick one.
 REM   JLINK_IF          SWD / JTAG / FINE / ...           (default SWD)
 REM   JLINK_SPEED       interface speed in kHz            (default 4000)
 REM   JLINK_FLASH_FILE  optional override for the image path
 REM   FLASH_LOG_DIR     flash log directory               (default flash_logs)
+REM   RTT_CHANNEL       RTT up channel to record           (default 0)
+REM   RTT_LOG_DURATION  seconds to record                  (default 15)
+REM   RTT_LOG_DIR       rtt log directory                  (default logs)
 REM   RTT_LOG_ENABLE    1 = RTT_LOG_* macros call SEGGER_RTT_printf
 REM                     0 = macros compile to a no-op (see 05_Documentation\templates\app_rtt_log.h)
 set "JLINK_BIN=D:\IAR_AND_JLINK\JLink\JLink.exe"
 set "JLINK_JFLASH=D:\IAR_AND_JLINK\JLink\JFlash.exe"
 set "JLINK_RTT_VIEWER=D:\IAR_AND_JLINK\JLink\JLinkRTTViewer.exe"
-set "JLINK_DEVICE=YTM32B1MD1"
+set "JLINK_RTT_LOGGER=D:\IAR_AND_JLINK\JLink\JLinkRTTLogger.exe"
+set "JLINK_DEVICE=YTM32B1MD14G0MLHT"
 set "JLINK_IF=SWD"
 set "JLINK_SPEED=4000"
 set "FLASH_LOG_DIR=flash_logs"
+set "RTT_CHANNEL=0"
+set "RTT_LOG_DURATION=15"
+set "RTT_LOG_DIR=logs"
 set "RTT_LOG_ENABLE=1"
 
 REM ---- AGENTS.md generation ------------------------------------------

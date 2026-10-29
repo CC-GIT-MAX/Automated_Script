@@ -41,7 +41,8 @@ set "IAR_BIN=D:\IAR_AND_JLINK\IAR_IDE\common\bin\iarbuild.exe"
 set "JLINK_BIN=D:\IAR_AND_JLINK\JLink\JLink.exe"
 set "JLINK_JFLASH=D:\IAR_AND_JLINK\JLink\JFlash.exe"
 set "JLINK_RTT_VIEWER=D:\IAR_AND_JLINK\JLink\JLinkRTTViewer.exe"
-set "JLINK_DEVICE=<和 IAR 的 Options > Device 一致>"
+set "JLINK_RTT_LOGGER=D:\IAR_AND_JLINK\JLink\JLinkRTTLogger.exe"
+set "JLINK_DEVICE=<J-Link Commander 里的 device 名，例如 YTM32B1MD14G0MLHT>"
 set "JLINK_IF=SWD"
 set "JLINK_SPEED=4000"
 set "IAR_CONFIG=<IAR 里的 Configuration 名，大小写敏感>"
@@ -108,9 +109,13 @@ set "IAR_CONFIG=<IAR 里的 Configuration 名，大小写敏感>"
 .\.scripts\build.bat flash          REM 编译 + 烧录 + 复位运行
 .\.scripts\flash.bat --verify       REM 只烧当前镜像并校验
 .\.scripts\rtt_viewer.bat           REM 拉起 RTT Viewer 看实时输出
+.\.scripts\rtt_logger.bat           REM 把实时输出录成 logs\rtt_<ts>.log
 ```
 
 烧录完探针就被占用了，RTT Viewer 连不上。要看输出就：**先烧录（带复位运行），再开 Viewer**；或者烧录时加 `--no-run`，先不占探针。
+
+要**归档**测试数据用 `rtt_logger.bat`（官方 `JLinkRTTLogger.exe`）：RTT Viewer 的 logging 是 GUI 专属的，
+没法脚本化，Logger 才有命令行。固件侧不需要为此加任何缓存。
 
 ---
 
@@ -123,6 +128,7 @@ set "IAR_CONFIG=<IAR 里的 Configuration 名，大小写敏感>"
 |   |-- fix_build.bat      编译失败让 Codex 修
 |   |-- flash.bat          烧录
 |   |-- rtt_viewer.bat     拉起 RTT Viewer
+|   |-- rtt_logger.bat     把 RTT 输出录成文件（官方 RTT Logger）
 |   |-- daily_report.bat   日报
 |   |-- weekly_report.bat  周报
 |   |-- monthly_report.bat 月报
@@ -130,6 +136,7 @@ set "IAR_CONFIG=<IAR 里的 Configuration 名，大小写敏感>"
 |   |-- update.bat         从模板同步脚本
 |   |-- generate_agents.bat 重新生成 AGENTS.md（加 --codex 让模型补代码分析段）
 |   |-- lib\common.bat     配置加载器
+|   |-- lib\rtt_logger.ps1 RTT Logger 后端
 |   `-- project.env.bat    本机配置（gitignore，不提交）
 |-- AGENTS.md              项目说明书（给 Codex 读）
 |-- build_logs\            编译日志（gitignore）
@@ -155,7 +162,8 @@ bootstrap 能自动填的和不能自动填的，分清楚能省很多时间。
 | `JLINK_BIN` | 手填 | J-Link **Commander** |
 | `JLINK_JFLASH` | 手填 | J-Flash GUI，脚本不调用 |
 | `JLINK_RTT_VIEWER` | 手填 | RTT 输出窗口 |
-| `JLINK_DEVICE` | 手填 | 必须和 IAR 的 Device 一致 |
+| `JLINK_RTT_LOGGER` | 手填 | RTT 输出落盘（`rtt_logger.bat` 用） |
+| `JLINK_DEVICE` | 手填 | J-Link Commander 里的 device 名（**不是** IAR 的 Options > Device 名） |
 | `JLINK_IF` / `JLINK_SPEED` | 确认 | 默认 SWD / 4000 |
 | `JLINK_FLASH_FILE` | 一般不用 | 留空则自动从 `<IAR_PROJECT_SUBPATH>\<IAR_CONFIG>\Exe\<PROJECT_NAME>.out` 找 |
 | `AGENTS.md` 的 `[FILL:]` | 手填 | 见第 3 步 |
@@ -245,6 +253,7 @@ IAR 调试器、`flash.bat`、RTT Viewer 三者互斥。同时开两个的表现
 | 烧录但不复位 | `.\.scripts\flash.bat --no-run` | `[OK] Flash succeeded.` |
 | Codex 修编译错 | `.\.scripts\fix_build.bat 1` | `[OK] Build passed after N attempt(s).` |
 | 开 RTT 窗口 | `.\.scripts\rtt_viewer.bat` | `[OK] RTT viewer launched.` |
+| 录 RTT 输出到文件 | `.\.scripts\rtt_logger.bat --duration 30` | `[OK] RTT capture finished.` |
 | 生成今日日报 | `.\.scripts\daily_report.bat` | `[OK] Created ...\reports\daily\<日期>.md` |
 | 追加一条日报 | `.\.scripts\daily_report.bat --append "改完了 CAN 唤醒"` | `[OK] Appended to ...` |
 | 重写今日日报 | `.\.scripts\daily_report.bat --regen` | `[OK] Created ...` |
@@ -282,8 +291,10 @@ IAR 调试器、`flash.bat`、RTT Viewer 三者互斥。同时开两个的表现
 
 - [ ] `.scripts\project.env.bat` 存在，且 `git status` 里看不到它（已 gitignore）
 - [ ] `.scripts\build.bat build` 返回 0，`build_logs\` 里有对应日志
+- [ ] `project.env.bat` 里 `IAR_WARN_BASELINE` / `IAR_ERROR_BASELINE` 填的是改动前的计数
+      （第一次接入时先在干净树上编译一次，把打印出来的 warning / error 数填进去）
 - [ ] `project.env.bat` 里 `IAR_PROJECT_FILE` 指向你真实的 `.ewp`（不是示例项目的）
-- [ ] `project.env.bat` 里 `JLINK_DEVICE` 和 IAR 的 Device 一致
+- [ ] `project.env.bat` 里 `JLINK_DEVICE` 是 J-Link 的精确 device 名（烧录输出里 "Device ... selected" 那一行会和它对上）
 - [ ] `.scripts\flash.bat --verify` 返回 0（**这一步需要接板子**）
 - [ ] 项目根 `AGENTS.md` 是生成出来的（带 `AGENTS-GENERATED-BY` 标记）
 - [ ] `AGENTS.md` 里没有 `<!-- FILL:MODEL -->` 残留（跑过一次 `--codex`）
@@ -305,6 +316,8 @@ IAR 调试器、`flash.bat`、RTT Viewer 三者互斥。同时开两个的表现
 | `01_Build_Automation\fix_build_bat\fix_build.bat` | `.scripts\fix_build.bat` |
 | `01_Build_Automation\flash_bat\flash.bat` | `.scripts\flash.bat` |
 | `01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat` | `.scripts\rtt_viewer.bat` |
+| `01_Build_Automation\rtt_logger_bat\rtt_logger.bat` | `.scripts\rtt_logger.bat` |
+| `03_Helper_Libraries\rtt_logger_ps1\rtt_logger.ps1` | `.scripts\lib\rtt_logger.ps1` |
 | `03_Helper_Libraries\common_bat\common.bat` | `.scripts\lib\common.bat` |
 | `03_Helper_Libraries\detect_project_ps1\detect_project.ps1` | 不部署（bootstrap 时从模板侧调用） |
 | `02_Template_Management\daily_report_bat\daily_report.bat` | `.scripts\daily_report.bat` |

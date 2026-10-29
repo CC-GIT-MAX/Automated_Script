@@ -38,43 +38,52 @@ if not exist "%~dp0build.bat" goto :NO_BUILDBAT
 set "ATTEMPT=0"
 set "FINAL_RC=1"
 
-:RETRY_LOOP
-set /a ATTEMPT+=1
-echo.
-echo ==== Attempt %ATTEMPT% / %MAX_RETRY% ====
+REM The retry loop is a "for /l" loop, not a goto loop: a goto whose target
+REM label sits ABOVE the goto is not found reliably by cmd (it rewinds the
+REM batch file and the rewind can land on the wrong offset).
+REM Symptom: "The system cannot find the batch label specified - RETRY_LOOP".
+REM See PITFALLS 23.
+for /l %%A in (1,1,%MAX_RETRY%) do (
+    set /a ATTEMPT=%%A
+    echo.
+    echo ==== Attempt %%A / %MAX_RETRY% ====
 
-call "%~dp0build.bat" build
-set "BUILD_RC=%ERRORLEVEL%"
+    call "%~dp0build.bat" build
+    set "BUILD_RC=!ERRORLEVEL!"
 
-if not %BUILD_RC% EQU 0 goto :HANDLE_FAIL
+    if !BUILD_RC! EQU 0 (
+        REM No parentheses in the text below: a ")" inside a for block
+        REM closes the block early and cmd then tries to run the rest
+        REM of the line as a command. See PITFALLS 24.
+        echo [OK] Build passed after %%A attempts.
+        set "FINAL_RC=0"
+        goto :DONE
+    )
 
-echo [OK] Build passed after %ATTEMPT% attempt(s).
-set "FINAL_RC=0"
-goto :DONE
+    echo [FAIL] Build failed, invoking codex...
 
-:HANDLE_FAIL
-echo [FAIL] Build failed, invoking codex...
+    set "LATEST_LOG="
+    for /f "delims=" %%F in ('dir /b /od /a-d "%LOG_DIR_ABS%\build_*.log" 2^>nul') do set "LATEST_LOG=%%F"
 
-set "LATEST_LOG="
-for /f "delims=" %%F in ('dir /b /od /a-d "%LOG_DIR_ABS%\build_*.log" 2^>nul') do set "LATEST_LOG=%%F"
+    if "!LATEST_LOG!"=="" (
+        echo [ERROR] No %LOG_DIR%\build_*.log found.
+        set "FINAL_RC=3"
+        goto :DONE
+    )
 
-if "!LATEST_LOG!"=="" goto :NO_LOG
+    set "LOG_PATH=%LOG_DIR_ABS%\!LATEST_LOG!"
+    echo   Log file: !LOG_PATH!
+    echo   Calling codex to fix...
 
-set "LOG_PATH=%LOG_DIR_ABS%\!LATEST_LOG!"
-echo   Log file: !LOG_PATH!
-echo   Calling codex to fix...
+    codex exec --skip-git-repo-check -C "%PROJECT_ROOT%" -s workspace-write "Read the IAR build log at !LOG_PATH!. Project is %PROJECT_NAME% on MCU %MCU_FAMILY%. Fix the compile errors following AGENTS.md rules. Constraints: do not modify startup_*.s / startup_*.c; do not modify *.icf / *.sct linker scripts; do not modify .ewp / .eww project files; change at most 1 file per cycle; do not commit; print final git diff summary."
 
-codex exec --skip-git-repo-check -C "%PROJECT_ROOT%" -s workspace-write ^
-  "Read the IAR build log at !LOG_PATH!. Project is %PROJECT_NAME% on MCU %MCU_FAMILY%. Fix the compile errors following AGENTS.md rules. Constraints: do not modify startup_*.s / startup_*.c; do not modify *.icf / *.sct linker scripts; do not modify .ewp / .eww project files; change at most 1 file per cycle; do not commit; print final git diff summary."
+    set "CODEX_RC=!ERRORLEVEL!"
+    if !CODEX_RC! NEQ 0 echo [WARN] codex returned non-zero exit code !CODEX_RC!, continuing to verify build.
 
-set "CODEX_RC=%ERRORLEVEL%"
-if !CODEX_RC! NEQ 0 (
-    echo [WARN] codex returned non-zero exit code !CODEX_RC!, continuing to verify build.
+    if %%A GEQ %MAX_RETRY% goto :MAX_RETRY_REACHED
+    timeout /t 2 /nobreak >nul
 )
-
-if %ATTEMPT% GEQ %MAX_RETRY% goto :MAX_RETRY_REACHED
-timeout /t 2 /nobreak >nul
-goto :RETRY_LOOP
+goto :MAX_RETRY_REACHED
 
 :NO_CODEX
 echo [ERROR] codex command not found. Install Codex CLI and add to PATH.
@@ -84,11 +93,6 @@ goto :DONE
 
 :NO_BUILDBAT
 echo [ERROR] build.bat not found.
-set "FINAL_RC=3"
-goto :DONE
-
-:NO_LOG
-echo [ERROR] No %LOG_DIR%\build_*.log found.
 set "FINAL_RC=3"
 goto :DONE
 

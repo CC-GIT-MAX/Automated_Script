@@ -21,10 +21,15 @@ YTM32B1MD1_FlexCAN/
 |-- flash.bat              # 模板的副本
 |-- project.env.bat        # 实际配置（YTM32 路径）
 `-- lib/
-    `-- common.bat         # 模板的副本
+    |-- common.bat         # 模板的副本
+    |-- iar_log_check.ps1  # 模板的副本（build.bat 的 warning/error 门禁）
+    `-- prune_logs.ps1     # 模板的副本（build/flash 的日志保留）
 ```
 
 这是**最小**集合。实际项目还会有 `AGENTS.md` 和首次构建时创建的 `build_logs/`。
+
+> 副本与模板保持同步（2026-10-29 起）：模板脚本改了结构，这里的副本一并更新，
+> 免得样例里留着旧写法（比如参数解析的 `goto` 回跳 —— 见 `PITFALLS.md` entry 23）。
 
 ## 与 codex 自驱工作流的关系
 

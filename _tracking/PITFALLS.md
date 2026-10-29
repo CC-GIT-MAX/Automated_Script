@@ -326,6 +326,135 @@ for ($i = 0; $i -lt $envBytes.Length; $i++) {
   都中了这三个坑 —— CRLF env 文件解析出 0 个字段、`AGENTS_NOTES` 因为值里有 `=` 被解析错、
   中文备注在生成的 `AGENTS.md` 里变成乱码。三处已按上面的规则修好。
 
+## 20. J-Link Commander 没有 `verify` 命令，而且它的退出码恒为 0
+
+- **Symptom**: `flash.bat --verify` 报
+  `[FAIL] JLink reported exit 0 but the log does not contain "Verification successful"`，
+  退出码 2。但打开 `flash_logs\flash_*.log` 就发现烧录**完全成功**：
+  `loadfile` 后面就是 `O.K.`，中间还夹着一行
+  `J-Link>verify` / `Unknown command. '?' for help.`
+- **Root cause**: 三件事叠在一起。
+
+  1. **Commander 没有 `verify` 命令**。查命令表：`JLink.exe` 里敲 `?`。跟下载相关的只有
+     `LoadFile` / `VerifyBin`（只吃 `.bin` + 显式地址）/ `SaveBin` / `Erase`。
+     单独发一条 `verify` 只会得到 `Unknown command.`。
+  2. **读回比对是 `loadfile` 内部的一个阶段**，不是独立命令。下载统计里能看到：
+     `J-Link: Flash download: Total: 21.241s (Prepare: ..., Compare: ..., Erase: ..., Program: ..., Verify: 1.441s, Restore: ...)`，
+     紧接着单独一行 `O.K.`。
+  3. **`JLink.exe` 的退出码恒为 0**。命令写错、下载失败、校验不一致，进程照样返回 0。
+     所以"退出码 0"不能当成"JLink 说成功了"。
+
+  旧脚本三条全踩：发了不存在的 `verify` 命令 → JLink 回 `Unknown command.` →
+  然后去日志里找 `Verification successful`（那是 **J-Flash** 的措辞，Commander 不打印）→
+  找不到就判 verify 失败。真实结果是"命令失败"和"烧录成功"同时成立，脚本只看见了后者。
+- **Prevention**:
+  - **别用 JLink 的退出码判断结果**，解析日志。判定逻辑放在
+    `03_Helper_Libraries/jlink_result_ps1/jlink_result.ps1`：认 `loadfile` 块里单独一行的 `O.K.`、
+    认 `Verify:` 字段、认块里的 `failed` / `error` / `Unknown command`。
+  - **成功标记要带上下文**。`O.K.` 在 connect 阶段也出现过（`Connecting to J-Link via USB...O.K.`），
+    所以只能在 `loadfile` 块里找**整行等于** `O.K.` 的那一条，不能全文搜 `O.K.`。
+  - **查命令表再写命令**。不确定某个 JLink 版本有没有某条命令，先跑一次
+    `JLink.exe -CommanderScript` + `?` 看列表，别照着别的工具（J-Flash）的措辞猜。
+- **Safe pattern**:
+
+  ```bat
+  REM commander 脚本：读回比对交给 loadfile 自己，不要单独发 verify
+  > "%JLINK_SCRIPT%" echo ExitOnError 1
+  >> "%JLINK_SCRIPT%" echo connect
+  >> "%JLINK_SCRIPT%" echo loadfile "%FLASH_FILE%"
+  >> "%JLINK_SCRIPT%" echo exit
+
+  REM stdin 接 NUL：J-Link 弹选择框时取默认值继续，不会把脚本卡死
+  "%JLINK_BIN%" -device %JLINK_DEVICE% ... -CommanderScript "%JLINK_SCRIPT%" < nul > "%LOG_FILE%" 2>&1
+
+  REM 结果看日志，不看退出码
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%_SCRIPT_DIR%lib\jlink_result.ps1" -LogFile "%LOG_FILE%" -RequireVerify
+  ```
+
+- **设备名有歧义时 J-Link 会要人选芯片**: 名字能匹配多个 device 时，Commander 会打印
+  `Please specify device / core. <Default>: xxx` + `Type '?' for selection dialog` + `Device>`，
+  然后等输入。`< nul` 让它取默认值继续（不阻塞），但这种结果不能算数 —— 芯片型号不是配置说了算，
+  本仓库把它判为退出码 3。
+- **别靠 J-Link 自己去认芯片名**: 它按前缀挑，多个匹配就弹选择框。配置里写精确的 J-Link device 名
+  （`YTM32B1MD14G0MLHT`）最省事。批量下发用官方参数 `-device <名字>`；
+  **不要**在 commander 脚本里写 `device <名字>` —— 那条命令是交互用的，`device ?` 直接弹选择框。
+- **别在自动流程里导出设备表**（`ExpDevList`）: 那会刷新 J-Link 的设备数据库，让 J-Flash /
+  RTT Viewer 这类工具重新校验自己工程里的芯片。选的型号这个 J-Link 版本不认识时，它们就弹
+  "Device Selection" + "Target device settings" 对话框 —— 用户的烧录脚本被拖出一个要手动点的框，
+  看起来像是脚本自己弹的。查精确型号用手工工具 `jlink_device.ps1`，查完抄进配置。
+- **内容已一致时 J-Link 不下载，也就没有 `Verify:` 字段**: 日志是
+  `J-Link: Flash download: Bank 0 @ 0x00000000: Skipped. Contents already match` + `O.K.`。
+  compare 阶段已经比对过，内容一致 —— **这是校验通过**，不是"没校验"。拿"`Verify:` 字段缺失"
+  当失败条件，会把一次成功的烧录报成 verify 失败。
+- **J-Link 会话要带超时**: `JLink.exe` 可能卡在模态对话框上，或目标不再应答 SWD（板子跑起应用后
+  调试口可能失效）。没有超时的脚本会挂在那一行等鼠标点击 —— 比直接失败更糟。
+- **IAR 的芯片名不是 J-Link 的 device 名**: 示例芯片 IAR 叫 `YTM32B1MD1`，J-Link 叫
+  `YTM32B1MD14G0MLHT` / `YTM32B1MD14G0MLLT`。填 IAR 的名字能烧（J-Link 按前缀挑一个），
+  但挑哪个不由你决定。`project.env.bat` 里填 **J-Link 的精确名字**，日志开头
+  `Device "xxx" selected.` 那一行就是它实际用的型号。
+- **本仓库的真实 bug（2026-10-28 session）**：`flash.bat` 在 `p2532_FUSA` 上把一次成功的烧录
+  报成 verify 失败（退出码 2）。修法：去掉 `verify` 命令、加 `< nul`、结果改由
+  `jlink_result.ps1` 判日志。
+
+## 21. J-Link RTT Viewer 只认精确的 device 名，族名会弹选择框
+
+- **Symptom**: `.scripts\rtt_viewer.bat` 拉起的窗口卡在一个 **"J-Link V7.86b Device Selection"**
+  对话框上，要手动点一下才能继续。看起来像是"脚本自己弹的框"，其实是参数问题。
+- **Root cause**: `JLinkRTTViewer.exe --device <名字>` 不做前缀匹配。
+  族名 `YTM32B1MD1` 匹配到多个 device（`YTM32B1MD14G0MLHT` / `YTM32B1MD14G0MLLT`），
+  Viewer 无法替你决定，就弹框问。同一台机器上 `flash.bat` 却能用族名烧录 ——
+  因为 Commander 的 `-device` 会自己按列表顺序挑一个，不问人。
+  两种工具对同一个字段的要求不一样，别拿 flash 的经验套 RTT。
+- **Prevention**: `project.env.bat` 的 `JLINK_DEVICE` 写**精确的 J-Link device 名**
+  （本仓库示例芯片是 `YTM32B1MD14G0MLHT`）。
+  查名字用 `JLink.exe` 的 `?` 命令表，或手工跑 `lib\jlink_device.ps1`。
+  写错（一个都不匹配）同样会弹框。
+- **Safe pattern**:
+
+  ```bat
+  REM project.env.bat
+  set "JLINK_DEVICE=YTM32B1MD14G0MLHT"
+  ```
+
+- **另外**：Viewer 支持 `--rttaddr <地址>` 直接指定控制块地址（跳过 RAM 搜索）。
+  地址从工程的 `.map` 里 `_SEGGER_RTT` 符号拿（本仓库实测工程是 `0x1fff'bd68`）。
+- **本仓库的真实 bug（2026-10-29 session）**：`p2532-hd` 首次装脚本时
+  `project.env.bat` 沿用了族名，RTT Viewer 弹框。改成精确名后静默连上，
+  终端 0 实时出数据。
+
+## 22. cmd 的 `call :label` 在长文件里会找不到标签
+
+- **Symptom**: `build.bat` 每次都打印
+  `The system cannot find the batch label specified - CHECK_NINJA_LOCK`，
+  紧跟着照常编译、照常报成功 —— 那个子程序（残留 ninja 检测）**根本没执行**。
+  同一个文件里的 `call :PRUNE_LOGS` 却是好的，`goto` 的所有目标也都是好的。
+- **Root cause**: cmd 自己的标签查找。`call :label` 走的是和 `goto` 不同的查找路径，
+  在这个文件里对**某一个**标签失效。实测条件（都指向同一个文件）：
+  - 标签位置在字节 4434 附近时找不到，挪到文件开头就找得到；
+  - 标签前插 ~28 字节就找得到，插 6 / 10 字节仍然找不到 —— **不是单调的偏移量问题**；
+  - 把标签改名（`CHECK_NINJA_LOCK` → `NJLOCK`）就找得到；
+  - 同一段内容单独放进一个小文件（76 字节）能找到 —— 和文件大小有关，但不是阈值型的；
+  - 括号转义、把括号换成方括号都**没有**用；删掉那一行就正常。
+  规则没有定性，**不要依赖 `call :label` 在这种文件里能工作**。
+- **Prevention**: 需要子程序时优先用 `goto` + 明确的返回点（本仓库的 `goto :DONE` 模式）；
+  实在要用 `call :label`，把子程序放在调用点**前面**，或者干脆内联（几行就内联）。
+  `update_scripts.bat` 里大量 `call :CHECK_ONE` 是好的 —— 但那是另一个文件，不能拿来推断。
+- **Safe pattern**:
+
+  ```bat
+  REM 不要这样（在这个文件里会失效）：
+  if exist "%NINJA_LOG%" call :CHECK_NINJA_LOCK
+
+  REM 内联，或者用 goto：
+  if not exist "%NINJA_LOG%" goto :NINJA_CHECK_DONE
+  powershell -NoProfile -Command "..." >nul 2>&1
+  if errorlevel 1 set "NINJA_LOCKED=1"
+  :NINJA_CHECK_DONE
+  ```
+
+- **本仓库的真实 bug（2026-10-29 session）**：`build.bat` 的 ninja 残留检测从加进去那天起
+  就没执行过。两个真实项目都复现；把检测内联后报错消失。
+
 ## Maintenance Rule
 
 发现新坑时：
@@ -465,3 +594,88 @@ set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\co
   3. 重新 build，**不动** `RTT_LOG_ENABLE` 和源码。JLink RTT Viewer 现在能看到同样的 `RTT_LOG("boot")` —— 如果看不到，核对 `JLINK_DEVICE` 和连接速度（`JLINK_SPEED=4000` 对一些 SWD MCU 太激进）。
 - **本仓库有意以 stub 形态分发的文件**：`05_Documentation/templates/rtt/segger_rtt_stub.h`、`05_Documentation/templates/rtt/segger_rtt_stub.c`，加上 `app_rtt_log.h`，其注释指向用户的替换流程。
 - **文档交叉引用**：`05_Documentation/operation_guides/11-flash.md` 段 "## 一次性配置 / 2. 决定是否走真实 RTT Viewer" 带操作员走 drop-in 流程。`05_Documentation/templates/AGENTS.md` 解释 API 契约。
+
+## 23. cmd 的**回跳** `goto`（目标标签在当前行之上）在特定字节偏移下会找不到标签
+
+- **Symptom**: `update_scripts.bat --apply` 直接报
+  `The system cannot find the batch label specified - PARSE_ARGS` 并退出，什么也没干。
+  同一个脚本在 `git checkout` 出来的旧版本上完全正常；往标签前插一行 `REM` 又好了。
+- **Root cause**: cmd 的标签查找。**前跳** `goto`（标签在当前行之下）没问题；
+  **回跳** `goto`（标签在当前行之上，比如 `goto :PARSE_ARGS` 回到参数解析段）需要 cmd
+  把批处理文件回卷再扫一遍，这个回卷会落到错误字节位置，于是那一行被跳过。
+  实测条件（同一个文件、同一段代码）：
+  - 标签在字节 2900 附近时找不到，往前挪 1 行 `REM` 就找得到；
+  - 把回跳换成前跳（`goto :PARSE_DONE`）就正常；
+  - 文件改成 CRLF 行尾也正常（字节偏移变了）；
+  - 最小复现（40 行以内的 `goto :LOOP`）**不复现** —— 和文件内容/长度有关，不是阈值型的。
+  规则没有定性，**不要依赖回跳 goto 能工作**。
+- **Prevention**: 脚本里不要有"跳回上面某个标签"的 `goto`。
+  - 参数解析用 `for %%A in (%*) do (...)` 一次扫完，天然没有回跳；
+  - 循环用 `for /l`（计数）或 `for /f`（枚举），不要 `goto` 回去；
+  - 收尾标签（`:DONE` / `:EXIT`）放在**文件末尾**，让所有 `goto :DONE` 都是前跳；
+  - 需要子程序时优先 `goto` + 明确返回点，不要 `call :label`（见 entry 22）。
+- **Safe pattern**:
+
+  ```bat
+  REM 不要这样（回跳 goto，可能报"cannot find the batch label"）：
+  :PARSE_ARGS
+  if "%~1"=="" goto :PARSE_DONE
+  if /i "%~1"=="--apply" set "APPLY=1"
+  shift
+  goto :PARSE_ARGS
+  :PARSE_DONE
+
+  REM 这样写（没有回跳）：
+  for %%A in (%*) do (
+      if /i "%%~A"=="--apply" set "APPLY=1"
+  )
+  ```
+
+  本仓库（2026-10-29）已经把所有模板脚本的回跳 goto 清掉：
+  `build.bat` / `flash.bat` / `fix_build.bat` / `rtt_viewer.bat` / `rtt_logger.bat` /
+  `daily_report.bat` / `weekly_report.bat` / `monthly_report.bat` /
+  `new_project.bat` / `update_scripts.bat`。
+  `06_Project_Examples/YTM32B1MD1_FlexCAN/` 下的示例副本还是老结构（自驱流程不改该目录）。
+
+## 24. `for (...) do (` 块里的 `echo` 文本带 `)` 会提前关闭整个块
+
+- **Symptom**: `fix_build.bat` 报 `. was unexpected at this time.`，而且是在**第一次
+  编译之前**就报 —— 说明是块解析失败，不是运行时错误。
+- **Root cause**: `echo [OK] Build passed after %%A attempt(s).` 里的 `)` 在块内被当成
+  **块的结束符**：cmd 在 `attempt(s` 处就闭合了 `for` 块，剩下的 `.` 被当成一条命令，
+  于是报 "`.` was unexpected at this time."。
+- **Prevention**: 放进 `for` / `if` 块里的 `echo` 文本不要带 `)`；要么改写文案，
+  要么写成 `attempt^(s^)` 转义。
+- **Safe pattern**:
+
+  ```bat
+  for /l %%A in (1,1,%MAX_RETRY%) do (
+      echo [OK] Build passed after %%A attempts.        REM 没有括号
+      echo [OK] Build passed after %%A attempt^(s^).    REM 或转义
+  )
+  ```
+
+## 25. `findstr /R` **没有** `^` / `$` 锚点
+
+- **Symptom**: `monthly_report.bat 2026-01` 生成的文件名对，但 `-Month` 参数没生效；
+  `daily_report.bat --append "..." 2026-01-01` 忽略日期参数，报告写成了"今天"。
+- **Root cause**: `findstr /R` 的正则不是 PCRE：`^` 和 `$` 是**普通字符**，
+  模式 `^[0-9][0-9][0-9][0-9]-[0-9][0-9]$` 永远匹配不上（实测 `echo 2026-01 | findstr /R "^[0-9]...$"` 返回 1）。
+  `findstr` 的词边界是 `\<` 和 `\>`。
+- **Prevention**: 用 `\<` / `\>` 做边界，并且加 `/C:` 把整个模式当成字面量：
+
+  ```bat
+  echo %%~A | findstr /R /C:"\<[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\>" >nul
+  ```
+
+  实测：`2026-01-01` 匹配、`abc2026-01-01xyz` 不匹配、`2026-01-0` 不匹配。
+
+## 26. `for %%A in (%*)` 里的 `%%A` **保留**引号，要用 `%%~A`
+
+- **Symptom**: `daily_report.bat --append "parse regression test" 2026-01-01` 报
+  `regression was unexpected at this time.`；
+  变量里带着引号，套进 `if "%VAR%"==""` 判断就变成 `if not ""parse regression test""==""`，
+  引号提前闭合，后面的词被当成命令。
+- **Root cause**: `for %%A in (%*)` 的 `%%A` 是 `%*` 展开后的**原始 token**，
+  shell 加的引号还在里面（实测 `%%A` = `"parse regression test"`，`%%~A` = `parse regression test`）。
+- **Prevention**: 取值一律用 `%%~A`；`%%A` 只用来做整词比较（`if /i "%%~A"=="--flag"`）。

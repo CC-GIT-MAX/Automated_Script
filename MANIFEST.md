@@ -24,6 +24,8 @@
 | `flash_bat/AGENTS.md` | `flash.bat` 手册 |
 | `rtt_viewer_bat/rtt_viewer.bat` | 拉起 JLinkRTTViewer 看实时 RTT 输出 |
 | `rtt_viewer_bat/AGENTS.md` | `rtt_viewer.bat` 手册 |
+| `rtt_logger_bat/rtt_logger.bat` | 用官方 `JLinkRTTLogger.exe` 把实板 RTT 输出录成文件 |
+| `rtt_logger_bat/AGENTS.md` | `rtt_logger.bat` 手册 |
 
 ## 02_Template_Management/
 
@@ -53,6 +55,16 @@
 | `prune_logs_ps1/AGENTS.md` | `prune_logs.ps1` 手册 |
 | `detect_project_ps1/detect_project.ps1` | 从项目树推导 `PROJECT_NAME` / `BOARD_NAME` / `IAR_PROJECT_FILE` / `MCU_FAMILY` |
 | `detect_project_ps1/AGENTS.md` | `detect_project.ps1` 手册 |
+| `jlink_result_ps1/jlink_result.ps1` | 读 J-Link 会话日志判定烧录结果 / verify 结果 / 实际使用的芯片 |
+| `jlink_result_ps1/AGENTS.md` | `jlink_result.ps1` 手册 |
+| `jlink_device_ps1/jlink_device.ps1` | 把 `JLINK_DEVICE` 解析成精确的 J-Link device 名（手工核对用） |
+| `jlink_device_ps1/AGENTS.md` | `jlink_device.ps1` 手册 |
+| `jlink_run_ps1/jlink_run.ps1` | 跑 J-Link Commander 会话，带硬超时（防弹框挂死） |
+| `jlink_run_ps1/AGENTS.md` | `jlink_run.ps1` 手册 |
+| `iar_log_check_ps1/iar_log_check.ps1` | 编译质量门禁：读 IAR 日志比对 warning/error 基线 |
+| `iar_log_check_ps1/AGENTS.md` | `iar_log_check.ps1` 手册 |
+| `rtt_logger_ps1/rtt_logger.ps1` | 起 RTT Logger 限时录制，并判定"连上没 / 有没有数据" |
+| `rtt_logger_ps1/AGENTS.md` | `rtt_logger.ps1` 手册 |
 
 ## 04_File_Watcher/
 
@@ -103,8 +115,8 @@
 
 ## 总文件数
 
-- 脚本：9 个（覆盖 build / template / helper / watcher；新增的 `flash_bat` 在 `01_Build_Automation` 下）
-- AGENTS.md：15 个（1 根 + 9 per-script + 3 分类 + 2 doc；含新增的 `flash_bat` 和 `templates`）
+- 脚本：21 个（不含 `06_Project_Examples/` 下的样例副本）：build / flash / RTT 4 个，template / report 10 个，helper 6 个，watcher 1 个
+- AGENTS.md：29 个（1 根 + 20 per-script + 4 分类 + 4 doc）
 - 文档：4 个（README、AGENTS 模板、提示词库、填写清单）外加 `05_Documentation/templates/` 下的 per-project RTT 模板
 - 跟踪：3 个（TODO、IMPROVEMENTS、CHANGELOG）
 

@@ -7,15 +7,19 @@ REM  Reads configuration from .scripts\project.env
 REM  Does NOT call build.bat -- caller must compile first, to
 REM  protect Flash from being written by a stale artifact.
 REM
+REM  The chip model comes from JLINK_DEVICE in project.env.bat.
+REM  JLink is started with stdin redirected from NUL, so it can never
+REM  stop and ask the operator to pick a device.
+REM
 REM  Usage (from project root):
 REM      .scripts\flash.bat                 REM flash the latest artifact
-REM      .scripts\flash.bat --verify        REM flash + verify
+REM      .scripts\flash.bat --verify        REM flash + read-back verify
 REM      .scripts\flash.bat --no-run        REM download only, do not reset
 REM
 REM  Exit codes:
 REM      0 = flash OK
-REM      1 = flash failed (JLink returned non-zero)
-REM      2 = flash artifact mismatch / verify mismatch
+REM      1 = flash failed (see the JLink log)
+REM      2 = verify failed (--verify only)
 REM      3 = config / path error
 REM      4 = JLink binary not found
 REM      99 = env loader failed
@@ -30,13 +34,13 @@ set "VERIFY=0"
 set "RUN_AFTER=1"
 set "EXIT_CODE=0"
 
-:PARSE_ARGS
-if "%~1"=="" goto :PARSE_DONE
-if /i "%~1"=="--verify" set "VERIFY=1"
-if /i "%~1"=="--no-run" set "RUN_AFTER=0"
-shift
-goto :PARSE_ARGS
-:PARSE_DONE
+REM A for loop over %* is used instead of a shift/goto loop: a goto whose
+REM target label sits ABOVE the goto is not found reliably by cmd.
+REM See PITFALLS 23.
+for %%A in (%*) do (
+    if /i "%%~A"=="--verify" set "VERIFY=1"
+    if /i "%%~A"=="--no-run" set "RUN_AFTER=0"
+)
 
 call "%_SCRIPT_DIR%lib\common.bat"
 if errorlevel 1 exit /b 99
@@ -48,6 +52,7 @@ if "%JLINK_IF%"=="" set "JLINK_IF=SWD"
 if "%JLINK_SPEED%"=="" set "JLINK_SPEED=4000"
 if "%IAR_OUTPUT_EXT%"=="" set "IAR_OUTPUT_EXT=.out"
 if "%FLASH_LOG_DIR%"=="" set "FLASH_LOG_DIR=flash_logs"
+if "%JLINK_TIMEOUT%"=="" set "JLINK_TIMEOUT=300"
 
 REM ---- Resolve the flash artifact ----
 set "FLASH_FILE="
@@ -71,6 +76,15 @@ if not exist "%JLINK_BIN%" (
     goto :DONE
 )
 
+REM ---- The chip model comes from the configuration ----
+REM JLINK_DEVICE is handed to J-Link with the documented batch option
+REM -device, and the Commander is never asked to pick a device, so no
+REM selection dialog can appear.
+REM Do NOT export the device list here (ExpDevList): refreshing the
+REM J-Link device database makes other J-Link tools (J-Flash, RTT Viewer)
+REM re-validate their device and pop a "Device Selection" dialog.
+REM Run lib\jlink_device.ps1 by hand if you want to check the exact name.
+set "JLINK_DEVICE_RESOLVED=%JLINK_DEVICE%"
 if not exist "%PROJECT_ROOT%\%FLASH_LOG_DIR%" mkdir "%PROJECT_ROOT%\%FLASH_LOG_DIR%"
 
 REM ASCII-safe timestamp (mirrors build.bat pattern)
@@ -81,7 +95,7 @@ set "JLINK_SCRIPT=%TEMP%\codex_jlink_%RANDOM%.jlink"
 echo ============================================================
 echo  JLink Flash Script
 echo  Project : %PROJECT_NAME% (%MCU_FAMILY% / %BOARD_NAME%)
-echo  Device  : %JLINK_DEVICE%
+echo  Device  : %JLINK_DEVICE_RESOLVED%
 echo  I/F     : %JLINK_IF% @ %JLINK_SPEED% kHz
 echo  Image   : %FLASH_FILE%
 echo  Verify  : %VERIFY%
@@ -90,35 +104,93 @@ echo  Log     : %LOG_FILE%
 echo ============================================================
 
 REM Build a JLink commander script; never pass interactive dialogs.
-> "%JLINK_SCRIPT%" echo connect
+REM NOTE: JLink Commander has no "verify" command -- the read-back
+REM compare is one of the phases inside "loadfile" (Prepare / Compare /
+REM Erase / Program / Verify). A separate "verify" line only produces
+REM "Unknown command." and hides the real result.
+REM NOTE: the chip is pinned with the -device command line option, not with
+REM a "device <name>" command -- that one can open the selection dialog.
+> "%JLINK_SCRIPT%" echo ExitOnError 1
+>> "%JLINK_SCRIPT%" echo connect
 >> "%JLINK_SCRIPT%" echo loadfile "%FLASH_FILE%"
-if "%VERIFY%"=="1" >> "%JLINK_SCRIPT%" echo verify
 if "%RUN_AFTER%"=="1" >> "%JLINK_SCRIPT%" echo r
 >> "%JLINK_SCRIPT%" echo exit
 
-"%JLINK_BIN%" -device %JLINK_DEVICE% -if %JLINK_IF% -speed %JLINK_SPEED% -autoconnect 1 -CommanderScript "%JLINK_SCRIPT%" > "%LOG_FILE%" 2>&1
+REM The runner starts J-Link with an empty stdin (no question can be
+REM answered by a human) and a hard timeout (a dialog or a target that
+REM stopped answering SWD can no longer hang the script forever).
+set "RUNNER=%_SCRIPT_DIR%lib\jlink_run.ps1"
+if not exist "%RUNNER%" goto :NO_RUNNER
+powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -JLinkBin "%JLINK_BIN%" -Device "%JLINK_DEVICE_RESOLVED%" -If "%JLINK_IF%" -Speed "%JLINK_SPEED%" -Script "%JLINK_SCRIPT%" -LogFile "%LOG_FILE%" -Timeout %JLINK_TIMEOUT%
 set "JLINK_RC=%ERRORLEVEL%"
 
 if exist "%JLINK_SCRIPT%" del "%JLINK_SCRIPT%" >nul 2>&1
 
-if %JLINK_RC% NEQ 0 (
-    echo [FAIL] Flash failed with JLink exit code %JLINK_RC%.
-    echo        See log: %LOG_FILE%
-    set "EXIT_CODE=1"
-    goto :DONE
-)
+if "%JLINK_RC%"=="2" goto :JLINK_TIMEOUT
+if not "%JLINK_RC%"=="0" goto :JLINK_NONZERO
 
-if "%VERIFY%"=="1" findstr /C:"Verification successful" "%LOG_FILE%" >nul 2>&1
-if "%VERIFY%"=="1" if errorlevel 1 (
-    echo [FAIL] JLink reported exit 0 but the log does not contain "Verification successful".
-    echo        Treating this as a verify failure -- inspect: %LOG_FILE%
-    set "EXIT_CODE=2"
-    goto :DONE
-)
+REM ---- Judge the result from the log (JLink always exits 0) ----
+set "RESULT_HELPER=%_SCRIPT_DIR%lib\jlink_result.ps1"
+if not exist "%RESULT_HELPER%" goto :NO_RESULT_HELPER
+if "%VERIFY%"=="1" goto :ANALYZE_VERIFY
+powershell -NoProfile -ExecutionPolicy Bypass -File "%RESULT_HELPER%" -LogFile "%LOG_FILE%" -ConfigDevice "%JLINK_DEVICE%"
+set "RES_RC=%ERRORLEVEL%"
+goto :ANALYZE_DONE
 
+:ANALYZE_VERIFY
+powershell -NoProfile -ExecutionPolicy Bypass -File "%RESULT_HELPER%" -LogFile "%LOG_FILE%" -ConfigDevice "%JLINK_DEVICE%" -RequireVerify
+set "RES_RC=%ERRORLEVEL%"
+goto :ANALYZE_DONE
+
+:NO_RESULT_HELPER
+echo [ERROR] Missing helper: %RESULT_HELPER%
+echo         Reinstall the scripts with new_project.bat or update_scripts.bat.
+set "EXIT_CODE=3"
+goto :DONE
+
+:NO_RUNNER
+echo [ERROR] Missing helper: %RUNNER%
+echo         Reinstall the scripts with new_project.bat or update_scripts.bat.
+set "EXIT_CODE=3"
+goto :DONE
+
+:ANALYZE_DONE
+if "%RES_RC%"=="0" goto :FLASH_OK
+if "%RES_RC%"=="2" goto :VERIFY_FAILED
+if "%RES_RC%"=="3" goto :DEVICE_UNPINNED
+goto :FLASH_FAILED
+
+:FLASH_OK
 echo [OK] Flash succeeded.
 if "%VERIFY%"=="1" echo [OK] Verify passed.
 call :PRUNE_LOGS
+goto :DONE
+
+:FLASH_FAILED
+echo [FAIL] Flash failed -- see log: %LOG_FILE%
+set "EXIT_CODE=1"
+goto :DONE
+
+:VERIFY_FAILED
+echo [FAIL] Verify failed -- see log: %LOG_FILE%
+set "EXIT_CODE=2"
+goto :DONE
+
+:DEVICE_UNPINNED
+echo [FAIL] The chip model was not pinned by project.env.bat (JLINK_DEVICE).
+echo        Set JLINK_DEVICE to the exact J-Link device name, then re-run.
+set "EXIT_CODE=3"
+goto :DONE
+
+:JLINK_NONZERO
+echo [FAIL] JLink exited with code %JLINK_RC% -- see log: %LOG_FILE%
+set "EXIT_CODE=1"
+goto :DONE
+
+:JLINK_TIMEOUT
+echo [FAIL] J-Link did not finish within %JLINK_TIMEOUT% s -- see log: %LOG_FILE%
+set "EXIT_CODE=1"
+goto :DONE
 
 :DONE
 endlocal & exit /b %EXIT_CODE%
@@ -137,5 +209,5 @@ endlocal & exit /b 3
 
 :JLINK_DEVICE_MISSING
 echo [ERROR] JLINK_DEVICE is empty in project.env.bat.
-echo         Example: set "JLINK_DEVICE=YTM32B1MD1"
+echo         Use the exact J-Link device name, e.g. set "JLINK_DEVICE=YTM32B1MD14G0MLHT"
 endlocal & exit /b 3

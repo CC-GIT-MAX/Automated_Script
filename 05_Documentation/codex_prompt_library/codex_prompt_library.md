@@ -534,6 +534,7 @@ codex "分析 logs/$1.log，参考 docs/system_overview.md，
 - 用一段话告诉用户你打算改哪些文件、为什么这么改。
 - 明确"不会动"的清单：启动文件 `startup_*.s/c`、链接脚本 `*.icf/*.sct`、IAR 工程文件 `.ewp/.eww`。
 - 明确预期 build / flash 退出码：都应该是 0。
+- build 退出码 **5** 表示"编译过了，但新增了 warning 或有 error" —— 同样要修，不能当成通过。
 
 **第 3 步 — 修改代码**
 

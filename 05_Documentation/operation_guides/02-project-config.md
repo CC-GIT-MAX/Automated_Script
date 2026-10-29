@@ -47,6 +47,11 @@ set "KEEP_LOGS=5"
 `KEEP_LOGS` 控制每个日志目录（`build_logs\` / `flash_logs\`）保留几个文件，默认 `5`。
 `0` = 全部保留。
 
+`IAR_WARN_BASELINE` / `IAR_ERROR_BASELINE` 是**编译质量门禁的基线**：改动前那棵树编译出来的
+warning / error 数。编译后如果 warning 变多、或者有 error，`build.bat` 就失败（退出码 5）。
+默认值 `0` / `0`，也就是"不许新增 warning、error 必须是 0"。第一次接入时在干净树上编译一次，
+把打印出来的计数填进去即可。详见[自动编译](03-build.md#质量门禁不能新增-warningerror-必须是-0)。
+
 三个 J-Link 程序是**三个不同的 exe**，别混：
 
 | 字段 | 程序 | 谁用 |
@@ -56,6 +61,21 @@ set "KEEP_LOGS=5"
 | `JLINK_RTT_VIEWER` | `JLinkRTTViewer.exe` | `.scripts\rtt_viewer.bat` 拉起它看实时 RTT 输出 |
 
 把 `JLINK_BIN` 指到 `JFlash.exe` 会让 `flash.bat` 直接失效：J-Flash 不认 `-autoconnect` / `-CommanderScript`，要用它得先做 `.jflash` 工程文件。
+
+`JLINK_DEVICE` 填的是 **J-Link Commander 里的 device 名**，不是 IAR 的 Options > Device 名。两者经常不一样：
+本仓库示例芯片的 IAR 名是 `YTM32B1MD1`，J-Link 名是 `YTM32B1MD14G0MLHT`（同族还有 `YTM32B1MD14G0MLLT`）。
+
+- 芯片用官方批量参数 `-device <JLINK_DEVICE>` 下发，commander 脚本里不写 `device` 命令，
+  所以**烧录全程不需要点选择框**。
+- 填族名（`YTM32B1MD1`）也能烧：J-Link 按前缀自己挑一个，挑哪个不由你决定；日志里会打出它
+  实际选的型号，和配置不一致时多一行提示。名字一个都匹配不上时 J-Link 会弹选择框 →
+  脚本判为失败（退出码 3），**不烧**，不会烧到别的芯片上去。
+- 想彻底锁死，就在配置里写精确名字（`YTM32B1MD14G0MLHT`）。封装不同（MLHT / MLLT）时尤其要写死。
+- **RTT Viewer 只认精确名**：族名会让它弹 "Device Selection" 对话框（`flash.bat` 那条路能容忍族名，
+  Viewer 不能）。所以这个字段按精确名填。
+- 查准确名字：手工跑一次 `.scripts\lib\jlink_device.ps1 -JLinkBin <JLink.exe> -Device <名字>`，
+  它会打印精确的 device 名。**不要**把这个 helper 放进自动流程：导出设备表会刷新 J-Link 的
+  设备库，让 J-Flash / RTT Viewer 这类工具弹自己的设备选择框。
 
 ## AGENTS.md 的输入也在这个文件里
 

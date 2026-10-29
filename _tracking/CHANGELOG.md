@@ -2,6 +2,197 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-10-29 -- RTT 日志改用官方 RTT Logger（撤掉固件里的 8 KB RAM 日志区）+ 清掉 cmd 回跳 goto
+
+**Context**: 用户指出 RTT Viewer 自带的 logging 本来就能落盘，不该在固件里再开一块缓存占 RAM。
+复核后确认：RTT Viewer 7.86b 的 logging 只有 GUI 菜单（`Terminal → Logging → Start Terminal Logging`），
+文件名只存在 `JLinkRTTViewerSettings.ini` 的 `[Logging]` 段里，**没有命令行开关**；
+但同一个 J-Link 软件包里还有 `JLinkRTTLogger.exe`（RTT Logger），它就是官方"RTT 落盘"的命令行工具。
+
+**What changed**:
+
+- **应用侧（`p2532-hd`）**：`app\Cluster\Communication\printf.c` / `printf.h`
+  - 删掉上一条 entry 引入的 `g_LogStore`（16 字节头 + 8 KB 环形缓冲）和 `LOG_STORE_Clear()`；
+    `PRINTF` 现在只往 RTT / UART2 送，固件侧零额外 RAM。
+  - `.map` 里已查不到 `g_LogStore` 符号。SEGGER RTT 自带的 1 KB 上行缓冲保留
+    （那是 RTT 协议必需的，调试器靠它读数据，不是额外缓存）。
+- **仓库侧**：
+  - 新增 `03_Helper_Libraries\rtt_logger_ps1\rtt_logger.ps1`：起 `JLinkRTTLogger.exe`，
+    限时录制，从它自己的 stdout 判断"连上没 / 有没有数据"（`Searching for RTT Control Block...OK.`、
+    `Output file:`、`Data written:`）。
+  - 新增 `01_Build_Automation\rtt_logger_bat\rtt_logger.bat`：用户入口，
+    输出 `logs\rtt_<ts>.log`；参数 `--duration` / `--channel` / `--out`。
+  - 删除 `01_Build_Automation\log_dump_bat\` 和 `03_Helper_Libraries\jlink_memdump_ps1\`
+    （RAM 读回方案整体废弃）；`new_project.bat` / `update_scripts.bat` 的显式清单同步替换。
+  - `project.env.bat` 模板新增 `JLINK_RTT_LOGGER` / `RTT_CHANNEL` / `RTT_LOG_DURATION` / `RTT_LOG_DIR`。
+- **cmd 脚本稳健化**（同一轮发现的真 bug，见 PITFALLS 23–26）：
+  - `update_scripts.bat --apply` 报 `The system cannot find the batch label specified - PARSE_ARGS`
+    —— cmd 的**回跳** `goto`（标签在当前行之上）在特定字节偏移下会找不到标签。
+    所有模板脚本的参数解析改成 `for %%A in (%*) do (...)`，重试循环改成 `for /l`，
+    `build.bat` 的 `:DONE` 收尾标签挪到文件末尾（让所有 `goto :DONE` 变成前跳）。
+  - `fix_build.bat` 的 `echo ... attempt(s).` 在 `for` 块里被 `)` 提前闭合 → 改文案。
+  - `findstr /R` 没有 `^`/`$` 锚点 → 月报/日报的日期匹配从来没生效过 → 改用 `\<` `\>`。
+  - `for %%A in (%*)` 的 `%%A` 保留引号 → 取值一律改用 `%%~A`。
+- **文档**：`11-flash.md`（落盘方案改写）、`00-quick-start.md`（新增命令与配置项）、
+  `10-helper-scripts.md`（新增 `rtt_logger.ps1`）、`MANIFEST.md`、
+  `rtt_viewer_bat/AGENTS.md`；新增两个 per-script 手册。
+- **示例目录**：`06_Project_Examples/YTM32B1MD1_FlexCAN/` 下的脚本副本同步成模板
+  （`build.bat` / `fix_build.bat` / `lib\common.bat`），并补上同步后 `build.bat`
+  会引用的 `lib\iar_log_check.ps1` / `lib\prune_logs.ps1`。全仓库已无回跳 goto。
+
+**验证**（`p2532-hd` 实板）：
+
+- 编译：2 warning / 0 error（基线 2 / 0）→ 门禁通过，exit 0；`.map` 里没有 `g_LogStore`。
+- 烧录：`flash.bat --verify` → `[OK] Verify passed.`（读回比对 1.625 s），exit 0，无弹框。
+- 抓日志：`rtt_logger.bat --duration 12` → `logs\rtt_20261029_113504.log`（1846 B），
+  内容是实板真实输出（`p2532-hd boot: RTT channel 0 ready` / `[SAFLIB] SafLib Runtime Test: ...` /
+  实时 `FUEL_*`、`POWER_STATE`），exit 0。
+- 脚本回归：`build.bat build`、`flash.bat --verify`、`fix_build.bat 1`、
+  `daily_report.bat --append "..." 2026-01-01`、`weekly_report.bat --no-codex --from ... --to ...`、
+  `monthly_report.bat --no-codex 2026-01`、`rtt_logger.bat --duration 6 --out ...` 全部 exit 0。
+
+## 2026-10-29 -- 实板打印数据落盘：应用侧 RAM 日志区 + log_dump.bat
+
+**Context**: 用户选了方案 B —— "应用端落盘"，让测试中实板的打印数据能变成主机上的文件，
+而不是只在 RTT Viewer 窗口里滚。板上没有 FAT/SD 文件系统，内部 flash 的分区归 bootloader 和
+升级流程管（`EWARM\FLASH\List\JAC_P2532.map` 的 PLACEMENT SUMMARY 里 IVT / BSS / CODE_RAM
+都是按 bootloader 约定摆的），所以日志只能放 RAM。
+
+**What changed**:
+
+- **应用侧（`p2532-hd`）**：`app\Cluster\Communication\printf.c` / `printf.h`
+  - 新增全局日志区 `g_LogStore`（`log_store_t`：16 字节头 magic/length/overflow/start
+    + 8 KB 环形缓冲），`PRINTF` 的每个字节除了送 RTT/UART2，也写一份进去。
+  - 环形缓冲：写满后覆盖**最旧**的字节，保留最近的日志（`overflow` 记录被覆盖的字节数）。
+  - 符号必须是全局的，`static` 不会出现在 IAR 的 `.map` 全局符号表里，主机就找不到地址。
+- **仓库侧**：
+  - 新增 `03_Helper_Libraries/jlink_memdump_ps1/jlink_memdump.ps1`：按 `.map` 里的符号
+    找地址和大小，用 J-Link 的 `savebin` 把那段内存读回来，按环形缓冲拼回顺序、去掉 NUL，
+    写成 UTF-8 文本。
+    **坑**：`SaveBin` 的长度参数按**十六进制**解释（传 `8208` 会读 `0x8208` = 33288 字节）。
+  - 新增 `01_Build_Automation/log_dump_bat/log_dump.bat`：用户入口，输出 `logs\log_<ts>.txt`。
+  - 部署链路：`new_project.bat` / `update_scripts.bat` 的显式清单加入
+    `lib\jlink_memdump.ps1` 和 `log_dump.bat`；`.gitignore` 增加 `logs/`。
+  - 文档：新增两个 per-script 手册；更新 `11-flash.md`（"把实板打印数据落成文件"）、
+    `MANIFEST.md`。
+
+**验证**（`p2532-hd` 实板）：应用改完 → 编译（2 warning / 0 error，门禁通过）→ 烧录（exit 0，
+读回比对 1.594 s）→ `.scripts\log_dump.bat` → `logs\log_20261029_110054.txt`，
+内容是实板真实输出（开头 `[SAFLIB] SafLib Runtime Test: Start ...`，结尾实时 `FUEL_*` /
+`POWER_STATE`），退出码 0。
+## 2026-10-29 -- build.bat 编译质量门禁（不许新增 warning）+ 修掉失效的标签调用
+
+**Context**: 用户要求 build 脚本按"改动前 vs 改动后"的 warning / error 数判定成败：
+`X2 > X1 || Y2 > 0` 即失败，要一直修到 `X2 <= X1 && Y2 = 0`。
+顺带发现 `build.bat` 每次都打印 `The system cannot find the batch label specified -
+CHECK_NINJA_LOCK` —— 残留 ninja 检测那个子程序**从来没执行过**（加进去就坏，两个真实项目都复现）。
+
+**What changed**:
+
+- 新增 `03_Helper_Libraries/iar_log_check_ps1/iar_log_check.ps1`：读 IAR 日志末尾的
+  `Total number of warnings: N` / `Total number of errors: N`，和基线比对。
+  不通过时打印新增 warning 原文，并给出该抄进配置的基线行。退出码 0/1/2（2 = 日志里没有汇总行）。
+- `01_Build_Automation/build_bat/build.bat`：
+  - IAR 退出码 0 之后跑质量门禁；不通过则退出码 **5**（编译错误仍是 1，`.ewp` 缺失 3，ninja 锁 4）；
+  - `clean` 模式没有汇总行，跳过门禁；
+  - **残留 ninja 的检查改为内联**，不再用 `call :CHECK_NINJA_LOCK`（那个调用在 cmd 里找不到标签）；
+    `call :PRUNE_LOGS` 也改成 `goto` 流程，这个文件里不再有 `call :label`。
+- 配置新增 `IAR_WARN_BASELINE` / `IAR_ERROR_BASELINE`（默认 0 / 0 = 不许新增 warning、error 必须为 0），
+  写进 `06_Project_Examples` 的 env 模板。
+- 部署链路：`new_project.bat` / `update_scripts.bat` 的显式清单加入 `lib\iar_log_check.ps1`。
+- 文档：新增 `iar_log_check_ps1/AGENTS.md`；更新 `build_bat/AGENTS.md`（判据 + 退出码表 +
+  "别在这里用 `call :label`"）、操作指南 `03-build.md`（质量门禁段）、`02-project-config.md`、
+  `00-quick-start.md`、`codex_prompt_library.md`（自驱流程里退出码 5 同样要修）、`MANIFEST.md`。
+- `_tracking/PITFALLS.md` 加 entry `22. cmd 的 call :label 在长文件里会找不到标签`（含全部实测条件）。
+
+**验证**（`p2532-hd`，该工程当前 2 warning / 0 error）:
+- 基线 2 → `[iar] warnings: 2 (baseline 2) errors: 0 (baseline 0)` + `[OK] Build succeeded.`，退出码 0；
+- 基线 0 → `[FAIL] New warnings: 2 > 0` + 两条 warning 原文 + `[HINT]` 基线行，退出码 **5**；
+- `call :label` 的报错消失，ninja 残留检测恢复生效。
+## 2026-10-29 -- RTT Viewer 取日志实测通过 + 私有模式（生成物全部留在本地）
+
+**Context**: 用户要求验证 `rtt_viewer.bat` 能否正常取日志（测试项目 `p2532-hd`，MCU 上电在跑、
+手动已确认能打印），并追加两条要求：实际项目里本套工具生成的东西**一律不进版本库**（用途是
+个人定制的私有调试脚本）；复核最新文档与注释是否都更新到了。
+
+**What changed**:
+
+- **实测 RTT 取日志（`p2532-hd`）**：先 `new_project.bat` 装脚本，`project.env.bat` 里
+  `JLINK_DEVICE` 填精确名 `YTM32B1MD14G0MLHT`。`.scripts\rtt_viewer.bat` 退出码 0，
+  Viewer 自动连接、控制块自动定位，终端 0 出现实时数据
+  （`FUEL_TAR_STEPS` / `POWER_STATE` / `Can2_Tx_Log.mailbox_all_full_cnt` 计数持续增长），
+  状态栏 "RTT Viewer connected."。项目侧本来就是官方 `SEGGER_RTT.{h,c}`（`app\Main\`），
+  控制块符号 `_SEGGER_RTT` 在 `0x1fff'bd68`，`SEGGER_RTT_Init()` + channel 0。
+- **新发现：RTT Viewer 只认精确的 device 名**。`--device YTM32B1MD14G0MLHT` 静默连上；
+  `--device YTM32B1MD1`（族名）会弹 **"J-Link V7.86b Device Selection"** 对话框卡住等人点 ——
+  和用户先前截图里那个弹窗一模一样。`flash.bat` 那条路能容忍族名（自己挑一个），
+  Viewer 不能。已写进 `rtt_viewer.bat` 头注释、`rtt_viewer_bat/AGENTS.md`、
+  `11-flash.md`、`02-project-config.md`，示例 env 的 `JLINK_DEVICE` 也从族名改成精确名。
+- **`new_project.bat` 新增 `--private`**：`.gitignore` 追加 `.scripts/` 和 `AGENTS.md`，
+  脚本与生成的文档全部留在本地；`--no-sync-env` 行为不变。文档写在
+  `01-new-project.md`（含"已在版本库里的旧脚本要 `git rm -r --cached .scripts` 取消跟踪一次"）
+  和 `new_project_bat/AGENTS.md`。
+- **两个真实项目落地私有模式**：`p2532-hd`（新装，纯新增 .gitignore 规则）和
+  `p2532_FUSA`（`.scripts\` 17 个文件 + 根 `AGENTS.md` 之前已跟踪，用
+  `git rm -r --cached` 取消跟踪，**磁盘文件保留**）。两个项目的 `git status` 里
+  已不再出现 `.scripts/` 或 `AGENTS.md`。
+- **文档/注释复核**：`rtt_viewer.bat`、`rtt_viewer_bat/AGENTS.md`、env 模板、
+  `11-flash.md`、`02-project-config.md`、`01-new-project.md`、`new_project_bat/AGENTS.md`
+  全部对齐到当前实现与实测结论。
+- `_tracking/PITFALLS.md` 加 entry `21. RTT Viewer 只认精确的 J-Link device 名`。
+
+**验证**: `--private` 在临时目录跑 `new_project.bat --private`，`.gitignore` 出现
+`.scripts/` 与 `AGENTS.md`；RTT 实测见上（截图确认终端数据在滚动）。
+## 2026-10-28 -- flash.bat: J-Link 没有 verify 命令导致的假失败 + 烧录全程免人工点选
+
+**Context**: 在 `p2532_FUSA` 上跑 `.scripts\flash.bat --verify`，烧录其实成功了，脚本却报
+`[FAIL] JLink reported exit 0 but the log does not contain "Verification successful"`，退出码 2。
+用户随后又报"弹出 J-Link Device Selection 对话框，要手动点才能烧录"。三个独立问题叠在一起：
+
+1. **J-Link Commander 没有 `verify` 命令**。脚本往 commander 脚本里写了一行 `verify`，JLink 回
+   `Unknown command.`；脚本转而去日志里找 `Verification successful` —— 那是 **J-Flash** 的措辞，
+   Commander 永远不会打印。于是"命令失败"和"烧录成功"同时成立，脚本只看见了后者。
+2. **JLink.exe 的退出码恒为 0**，命令写错、下载失败、校验不一致都是 0。"退出码 0"不能当成
+   "JLink 说成功了"。
+3. **弹框来自别的 J-Link 工具**（用户当时开着 J-Flash）：`MD14.jflash` 里
+   `ChipName = "YTMicro YTM32B1MD14G0MLHT"`，而这个 J-Link 版本自带的设备表里没有该型号，
+   设备库一刷新它就弹 "Device Selection" + "Target device settings"。
+4. **片内内容已与镜像一致时**，J-Link 打印
+   `J-Link: Flash download: Bank 0 @ 0x00000000: Skipped. Contents already match` + `O.K.`，
+   不下载、不打印下载统计，所以没有 `Verify:` 字段 —— 但 compare 阶段其实已经比对过。
+
+**What changed**:
+
+- 新增 `03_Helper_Libraries/jlink_result_ps1/jlink_result.ps1`：读 J-Link 会话日志并判定结果。
+  认得 `Device "xxx" selected.`（实际用的芯片）、`Please specify device` /
+  `Type '?' for selection dialog` / `No valid device has been selected`（芯片没被配置锁死）、
+  `loadfile` 块里单独一行的 `O.K.`（下载完成）、`Verify: 1.441s`（读回比对阶段）、
+  `Contents already match`（片内已一致，compare 阶段已比对）。退出码 0/1/2/3 直接透传成
+  `flash.bat` 的 0/1/2/3。
+- 新增 `03_Helper_Libraries/jlink_run_ps1/jlink_run.ps1`：跑 J-Link 会话，stdin 接空文件
+  （任何提问都拿不到答案）、带硬超时（`JLINK_TIMEOUT`，默认 300 秒）。弹了对话框或目标不再
+  应答 SWD 时，脚本到点强制结束并说明原因，不再挂死等鼠标点击。
+- `01_Build_Automation/flash_bat/flash.bat`：
+  - commander 脚本去掉 `verify` 行，改成 `ExitOnError 1` + `connect` + `loadfile` + `r` + `exit`；
+  - **去掉 `device <name>` 命令**（Commander 里那是交互用的，`device ?` 直接弹选择框），
+    芯片只用官方批量参数 `-device` 下发；
+  - **不再在自动流程里导出设备表**（`ExpDevList`）—— 那正是刷新设备库、让 J-Flash 弹框的动作；
+  - 结果改由 `lib\jlink_result.ps1` 判日志，不再看 JLink 退出码。
+- 新增 `03_Helper_Libraries/jlink_device_ps1/jlink_device.ps1`（**手工工具，不自动调用**）：
+  导出 J-Link 设备表，把 `JLINK_DEVICE` 解析成精确 device 名，供人工确认型号；
+  多个候选时取的那个与 J-Link 自己挑的一致（实测 `YTM32B1MD1` → `YTM32B1MD14G0MLHT`）。
+- 部署链路：`new_project.bat` / `update_scripts.bat` 的显式清单加入 `lib\jlink_result.ps1`、
+  `lib\jlink_run.ps1`、`lib\jlink_device.ps1`。
+- 文档：新增 `jlink_result_ps1` / `jlink_run_ps1` / `jlink_device_ps1` 三个 per-script 手册；
+  更新 `flash_bat/AGENTS.md`、操作指南 `00-quick-start` / `02-project-config` /
+  `10-helper-scripts` / `11-flash`、`06_Project_Examples` 的 env 模板注释、`MANIFEST.md`。
+- `_tracking/PITFALLS.md` 加 entry `20. J-Link Commander 没有 verify 命令，且退出码恒为 0`。
+
+**验证**: `p2532_FUSA` 上 `.scripts\flash.bat --verify` 实机退出码 0，全程无弹框，输出
+`[jlink] Verify : target flash already matches the image (compare phase)` +
+`[OK] Flash succeeded.` + `[OK] Verify passed.`；另用假 J-Link 跑完整 `flash.bat` 流程覆盖
+5 个场景（正常下载 / 内容已一致 / 校验不匹配 / 没走到 loadfile / 超时），退出码分别是
+0 / 0 / 2 / 1 / 1。
 ## 2026-10-27 -- new_project.bat: 未转义括号导致 bootstrap 中途 parse 失败
 
 **Context**: 在真实项目 `p2532_FUSA` 上首次跑 `new_project.bat`，脚本输出 `. was unexpected at this time.` 并以 255 退出。前面已经拷完 `.scripts\`、建好 `project.env.bat` 和 `AGENTS.md`，但 RTT sidecar 拷贝、`.gitignore` 更新、结尾的 `[DONE]` 全部没执行 —— 属于"看起来成功、其实只做了一半"的最坏形态。

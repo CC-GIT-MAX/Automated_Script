@@ -2,7 +2,10 @@
 
 ## 用途
 
-包装 `iarbuild` 来编译 IAR 工程。把 stdout+stderr 重定向到 `build_logs/` 下带时间戳的日志文件。返回 IAR 的退出码。
+包装 `iarbuild` 来编译 IAR 工程。把 stdout+stderr 重定向到 `build_logs/` 下带时间戳的日志文件。
+
+**成功判据有两道**：IAR 的退出码必须是 0；并且**不能新增 warning、error 必须是 0**
+（质量门禁，见下）。两道都过才算成功。
 
 ## Build + Flash 链
 
@@ -36,12 +39,50 @@
 - `IAR_CONFIG` — build configuration 名（大小写敏感）
 - `LOG_DIR` — 写日志的目录（默认 `build_logs`）
 - `IAR_PARALLEL` — 可选。并行编译的进程数上限（例如 `1` = 串行）。留空 = IAR 默认
+- `IAR_WARN_BASELINE` — 允许的 warning 上限（改动前的 warning 数 X1）。默认 `0`
+- `IAR_ERROR_BASELINE` — 允许的 error 上限（改动前的 error 数 Y1）。默认 `0`
 - `KEEP_LOGS` — 每个日志目录保留几个日志文件（默认 `5`，`0` = 全留）
 
 ## 输出
 
 - `build_logs/<MODE>_<TIMESTAMP>.log` — 完整 IAR 输出
-- 退出码 = IAR 退出码（0 = 成功，非 0 = 失败）
+- 退出码：
+
+| 码 | 含义 |
+|---|---|
+| 0 | IAR 退出码 0 **且** 质量门禁通过 |
+| 1 | IAR 退出码非 0（编译错误） |
+| 3 | `.ewp` 找不到 |
+| 4 | 残留 `ninja.exe` 锁住了 IAR 的 build log |
+| 5 | 编译过了，但**质量门禁**没过（新增 warning，或有 error） |
+| 99 | `lib\common.bat` 加载失败 |
+
+## 质量门禁（warning / error）
+
+判据是"**有没有比改动前多**"，不是"是不是零"：
+
+```
+X2 = 这次编译的 warning 数    X1 = IAR_WARN_BASELINE（改动前的 warning 数）
+Y2 = 这次编译的 error 数      Y1 = IAR_ERROR_BASELINE（改动前的 error 数）
+
+X2 > X1  或  Y2 > Y1   →  失败（退出码 5）
+X2 <= X1 且 Y2 <= Y1   →  通过
+```
+
+两个基线默认都是 `0`，也就是"不许新增 warning、error 必须是 0"。
+基线应该取**改动之前**那棵树编译出来的计数。
+
+判定由 `lib\iar_log_check.ps1` 读 IAR 日志末尾的汇总行完成：
+
+```
+Total number of errors: 0
+Total number of warnings: 2
+```
+
+门禁不通过时它会打印新增的 warning 原文，并给出该往 `project.env.bat` 里写的基线行。
+**脚本不会自动改 `project.env.bat`** —— 要接受当前状态，自己把那行抄进去。
+
+`clean` 模式不编译，没有汇总行，跳过门禁。
 
 ## 日志保留
 
@@ -54,13 +95,19 @@ helper 不在时跳过清理，不影响构建。
 
 ## 依赖
 
-- `.scripts\project.env.bat`（配置）
+- `.scripts\project.env.bat`（配置，含 `IAR_WARN_BASELINE` / `IAR_ERROR_BASELINE`）
 - `.scripts\lib\common.bat`（加载 env，规范化路径）
+- `.scripts\lib\iar_log_check.ps1`（质量门禁：读日志里的 warning/error 计数并比对基线）
 - IAR 命令行 build 工具（`iarbuild.exe`）
 - PowerShell（用来生成时间戳）
 
 ## 已知问题
 
+- **这个文件里不要用 `call :label`**。cmd 的标签查找在这个文件的位置上会失灵：
+  `call :CHECK_NINJA_LOCK` 会报 "The system cannot find the batch label specified"。
+  残留 ninja 的检查因此**内联**在主流程里，只用 `goto`。
+  （`update_scripts.bat` 里大量 `call :label` 是好的 —— 同一个坑不是全局的，
+  但这个文件里已经踩过，别再把子程序加回来。）
 - **IAR 9.x 不支持 `--log` flag** — 我们用 stdout/stderr 重定向代替。
 - **wmic 在 Win10 22H2+ 已弃用** — 时间戳改用 PowerShell `(Get-Date)`。
 - Win10 1709 及更早版本，长路径（>260 字符）会失败。
@@ -87,6 +134,7 @@ helper 不在时跳过清理，不影响构建。
 |---|---|---|
 | 入口脚本 | `01_Build_Automation/build_bat/build.bat` | `<PROJECT_ROOT>\.scripts\build.bat` |
 | env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| 质量门禁 helper（必填） | `03_Helper_Libraries/iar_log_check_ps1/iar_log_check.ps1` | `<PROJECT_ROOT>\.scripts\lib\iar_log_check.ps1` |
 | 日志清理 helper | `03_Helper_Libraries/prune_logs_ps1/prune_logs.ps1` | `<PROJECT_ROOT>\.scripts\lib\prune_logs.ps1` |
 | 项目配置（per-project，gitignored） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat`（仅模板） | `<PROJECT_ROOT>\.scripts\project.env.bat` |
 
@@ -104,6 +152,7 @@ helper 不在时跳过清理，不影响构建。
 mkdir .scripts\lib 2>nul
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\01_Build_Automation\build_bat\build.bat"        .scripts\build.bat
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\common_bat\common.bat"      .scripts\lib\common.bat
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\iar_log_check_ps1\iar_log_check.ps1"      .scripts\lib\iar_log_check.ps1
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat" .scripts\project.env.bat
 ```
 
@@ -114,6 +163,7 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_E
 ```bat
 test -f .scripts\build.bat          REM 入口脚本存在
 test -f .scripts\lib\common.bat     REM helper 存在
+test -f .scripts\lib\iar_log_check.ps1     REM 质量门禁 helper 存在
 test -f .scripts\project.env.bat    REM 配置存在
 type .scripts\project.env.bat       REM 确认 IAR_BIN 指向真实的 iarbuild.exe
 .scripts\build.bat build            REM 退出码必须为 0

@@ -27,22 +27,33 @@ call "%~dp0lib\common.bat"
 if errorlevel 1 exit /b 99
 
 REM ---- Parse args ---------------------------------------------
+REM A for loop over %* is used instead of a shift/goto loop: a goto whose
+REM target label sits ABOVE the goto is not found reliably by cmd.
+REM See PITFALLS 23.
 set "TARGET_DATE="
 set "REGEN=0"
 set "APPEND_TEXT="
-
-:PARSE_ARGS
-if "%~1"=="" goto :PARSE_DONE
-if /i "%~1"=="--regen" set "REGEN=1"
-if /i "%~1"=="--append" (
-    set "APPEND_TEXT=%~2"
-    shift
+set "PENDING="
+set "DATE_TAKEN=0"
+for %%A in (%*) do (
+    if defined PENDING (
+        REM %%~A drops the quotes the shell put around the value
+        set "!PENDING!=%%~A"
+        set "PENDING="
+    ) else (
+        if /i "%%~A"=="--regen" set "REGEN=1"
+        if /i "%%~A"=="--append" set "PENDING=APPEND_TEXT"
+        if not "!DATE_TAKEN!"=="1" (
+            REM findstr /R has no ^ and $ anchors -- use the word markers
+            REM \< and \>. See PITFALLS 25.
+            echo %%~A | findstr /R /C:"\<[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\>" >nul
+            if not errorlevel 1 (
+                set "TARGET_DATE=%%~A"
+                set "DATE_TAKEN=1"
+            )
+        )
+    )
 )
-powershell -NoProfile -Command "if ('%~1' -match '^\d{4}-\d{2}-\d{2}$') { exit 0 } else { exit 1 }" >nul 2>&1
-if not errorlevel 1 set "TARGET_DATE=%~1"
-shift
-goto :PARSE_ARGS
-:PARSE_DONE
 
 if "%TARGET_DATE%"=="" (
     REM The command MUST be wrapped in single quotes. Without them cmd reads the

@@ -20,6 +20,11 @@ REM      99 = env loader failed
 REM
 REM  NOTE: the target must already be running with the SEGGER
 REM  RTT control block in RAM, otherwise the window stays empty.
+REM
+REM  NOTE: JLINK_DEVICE has to be the EXACT J-Link device name
+REM  (e.g. YTM32B1MD14G0MLHT). With a family name such as
+REM  YTM32B1MD1 the Viewer cannot pick one and pops a "Device
+REM  Selection" dialog that has to be dismissed by hand.
 REM ============================================================
 
 setlocal
@@ -30,12 +35,12 @@ set "_SCRIPT_DIR=%~dp0"
 set "AUTOCONNECT=1"
 set "EXIT_CODE=0"
 
-:PARSE_ARGS
-if "%~1"=="" goto :PARSE_DONE
-if /i "%~1"=="--no-autoconnect" set "AUTOCONNECT=0"
-shift
-goto :PARSE_ARGS
-:PARSE_DONE
+REM A for loop over %* is used instead of a shift/goto loop: a goto whose
+REM target label sits ABOVE the goto is not found reliably by cmd.
+REM See PITFALLS 23.
+for %%A in (%*) do (
+    if /i "%%~A"=="--no-autoconnect" set "AUTOCONNECT=0"
+)
 
 call "%_SCRIPT_DIR%lib\common.bat"
 if errorlevel 1 exit /b 99
@@ -93,5 +98,5 @@ endlocal & exit /b 2
 
 :DEVICE_MISSING
 echo [ERROR] JLINK_DEVICE is empty in project.env.bat.
-echo         Example: set "JLINK_DEVICE=YTM32B1MD1"
+echo         Use the exact J-Link device name, e.g. set "JLINK_DEVICE=YTM32B1MD14G0MLHT"
 endlocal & exit /b 3

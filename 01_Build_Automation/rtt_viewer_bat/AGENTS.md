@@ -6,6 +6,10 @@
 
 这是**人工观察**工具：脚本负责把窗口开起来并自动连接，RTT 数据本身由目标板上的 SEGGER RTT 控制块提供。
 
+**要落盘就用 `rtt_logger.bat`**，别在 Viewer 里点 `Terminal → Logging → Start Terminal Logging`：
+Viewer 的 logging 是 GUI 专属的，脚本点不了、也无法无人值守；
+官方 `JLinkRTTLogger.exe` 才是带命令行的那个（见 `01_Build_Automation/rtt_logger_bat/AGENTS.md`）。
+
 ## 调用方式
 
 在项目根目录：
@@ -22,7 +26,7 @@
 | 变量 | 必填 | 默认 | 用途 |
 |---|---|---|---|
 | `JLINK_RTT_VIEWER` | 是 | - | `JLinkRTTViewer.exe` 的绝对路径 |
-| `JLINK_DEVICE` | 是 | - | J-Link device 名，例如 `YTM32B1MD1` |
+| `JLINK_DEVICE` | 是 | - | **精确的** J-Link device 名，例如 `YTM32B1MD14G0MLHT`（族名会让 Viewer 弹选择框，见「已知问题」） |
 | `JLINK_IF` | 否 | `SWD` | 接口（`SWD` / `JTAG` / `FINE` / `USB`） |
 | `JLINK_SPEED` | 否 | `4000` | 接口速度，kHz |
 
@@ -62,7 +66,12 @@ JLinkRTTViewer.exe --device <device> --interface <if> --speed <kHz> --autoconnec
 ## 已知问题
 
 - **窗口开着但没有输出**，通常不是脚本的问题，而是目标板里跑的还是仓库自带的 `segger_rtt_stub`（它不实现 RTT 协议）。要先按 [烧录与 RTT 观察](../../05_Documentation/operation_guides/11-flash.md) 换成官方 `SEGGER_RTT.{h,c}`。
-- **探针被占用**：J-Link 同一时刻只能服务一个客户端。如果 IAR 调试器或 `flash.bat` 正连着，Viewer 连不上。烧录后想立刻看输出，用 `flash.bat --no-run`，或者先断开 IAR 调试会话。
+- **`JLINK_DEVICE` 必须写精确的 J-Link device 名**。实测：`YTM32B1MD14G0MLHT` → 静默连上，终端里出实时数据；
+  `YTM32B1MD1`（族名）→ Viewer 弹 "J-Link V7.86b Device Selection" 对话框，卡在那儿等人点。
+  和 `flash.bat` 不同，Viewer 不做前缀匹配。
+- **探针被占用**：J-Link 同一时刻只能服务一个客户端。如果 IAR 调试器、`flash.bat` 或
+  `rtt_logger.bat` 正连着，Viewer 连不上。烧录后想立刻看输出，用 `flash.bat --no-run`，
+  或者先断开 IAR 调试会话。
 - **`--autoconnect` 的值语法**没有官方文档，脚本按 `0` / `1` 传。实测 Viewer 不在 stdout 报未知选项，所以如果连不上，先在 GUI 里手动点 Connect 验证参数本身是对的。
 - Viewer 把自己的设置存在 `JLinkRTTViewerSettings.ini`，改了 GUI 里的选择会覆盖命令行给的参数。
 - **用 PowerShell `Start-Process` 启动，不要用 cmd 的 `start`。** `start` 会把继承的 stdout 管道交给 GUI 子进程，任何捕获输出的调用方（Codex、CI、`| Tee-Object`）会一直阻塞到窗口关闭 —— 实测阻塞 35 秒。`Start-Process` 完全脱离，0.46 秒返回。
@@ -70,7 +79,8 @@ JLinkRTTViewer.exe --device <device> --interface <if> --speed <kHz> --autoconnec
 ## 后续工作
 
 - 加 `--channel <n>` 传 RTT 通道
-- 加 `--rttaddr <addr>` 指定控制块地址（跳过搜索）
+- 加 `--rttaddr <addr>` 指定控制块地址（跳过搜索；Viewer 支持这个选项，控制块地址可以从 `.map` 里的
+  `_SEGGER_RTT` 符号拿到，例如 `0x1fff'bd68`）
 - 烧录后自动拉起 Viewer（`flash.bat --open-rtt`），需要先解决探针占用问题
 
 ## 依赖清单（复制此脚本时一起搬）
