@@ -1,0 +1,11 @@
+# Everything else stays LF, both in the repository and in the working tree.
+# NOTE: keep this rule FIRST -- in .gitattributes a later pattern overrides an
+# earlier one for the same attribute, so "*.bat" below must come after this.
+* text=auto eol=lf
+
+# Batch files must be CRLF in the working tree. cmd.exe tracks its position
+# inside a batch file by byte offset, and that arithmetic only holds when
+# lines end with CRLF. With LF-only files, "call :label" and "goto :EOF"
+# seek to the wrong line and silently drop or repeat work -- which once
+# made update_scripts.bat report a wrong file count. See _tracking/PITFALLS.md.
+*.bat text eol=crlf

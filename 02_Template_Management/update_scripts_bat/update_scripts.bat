@@ -105,6 +105,20 @@ if not exist "%COMPARE_SCRIPT%" (
 
 set "CHANGE_COUNT=0"
 set "NEW_COUNT=0"
+REM ---- Expected file count, derived from the FILE_*_DST variables ----
+REM The comparison phase must process exactly this many files. A cmd label
+REM seek that lands on the wrong line silently drops or repeats entries,
+REM which would make the "N to update" count wrong. The expected count comes
+REM from the environment instead of a second hand-maintained list, so it
+REM cannot drift away from the file list above.
+set "EXPECTED_FILES=0"
+set "EXPECTED_TMP=%TEMP%\codex_update_expected.txt"
+powershell -NoProfile -Command "(Get-ChildItem Env: | Where-Object { $_.Name -like 'FILE_*_DST' }).Count" > "!EXPECTED_TMP!" 2>&1
+set /p EXPECTED_FILES=<"!EXPECTED_TMP!"
+if "!EXPECTED_FILES!"=="" set "EXPECTED_FILES=0"
+del "!EXPECTED_TMP!" > nul 2>&1
+set "CHECKED_COUNT=0"
+set "APPLIED_COUNT=0"
 echo Scanning for differences...
 call :CHECK_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
 call :CHECK_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
@@ -127,6 +141,13 @@ call :CHECK_ONE "%FILE_WEEKLY_SRC%" "%FILE_WEEKLY_DST%" "weekly_report.bat"
 call :CHECK_ONE "%FILE_WEEKLY_PS1_SRC%" "%FILE_WEEKLY_PS1_DST%" "weekly_report.ps1"
 call :CHECK_ONE "%FILE_MONTHLY_SRC%" "%FILE_MONTHLY_DST%" "monthly_report.bat"
 call :CHECK_ONE "%FILE_MONTHLY_PS1_SRC%" "%FILE_MONTHLY_PS1_DST%" "monthly_report.ps1"
+REM ---- Self-check: the comparison pass must have covered every file ----
+if !CHECKED_COUNT! NEQ !EXPECTED_FILES! (
+    echo [FAIL] The comparison pass processed !CHECKED_COUNT! of !EXPECTED_FILES! files.
+    echo        This script control flow was interrupted -- refusing to report a count.
+    set "EXIT_CODE=1"
+    goto :DONE
+)
 
 echo.
 if %CHANGE_COUNT% EQU 0 if %NEW_COUNT% EQU 0 (
@@ -197,6 +218,13 @@ call :APPLY_ONE "%FILE_WEEKLY_SRC%" "%FILE_WEEKLY_DST%" "weekly_report.bat"
 call :APPLY_ONE "%FILE_WEEKLY_PS1_SRC%" "%FILE_WEEKLY_PS1_DST%" "weekly_report.ps1"
 call :APPLY_ONE "%FILE_MONTHLY_SRC%" "%FILE_MONTHLY_DST%" "monthly_report.bat"
 call :APPLY_ONE "%FILE_MONTHLY_PS1_SRC%" "%FILE_MONTHLY_PS1_DST%" "monthly_report.ps1"
+REM ---- Self-check: the apply pass must have covered every file too ----
+if !APPLIED_COUNT! NEQ !EXPECTED_FILES! (
+    echo [FAIL] The apply pass processed !APPLIED_COUNT! of !EXPECTED_FILES! files.
+    echo        This script control flow was interrupted -- the project may be out of sync.
+    set "EXIT_CODE=1"
+    goto :DONE
+)
 
 echo.
 echo [DONE] Scripts updated. Your project.env.bat was preserved.
@@ -206,6 +234,7 @@ if exist "!TMP_RESULT!" del "!TMP_RESULT!" > nul 2>&1
 endlocal & exit /b %EXIT_CODE%
 
 :CHECK_ONE
+set /a CHECKED_COUNT+=1
 if not exist "%~1" (
     echo   [ERROR] %~3 - template source is missing
     set "EXIT_CODE=1"
@@ -228,6 +257,7 @@ if "!RESULT!"=="SAME" (
 goto :EOF
 
 :APPLY_ONE
+set /a APPLIED_COUNT+=1
 if not exist "%~2" (
     copy /Y "%~1" "%~2" > nul
     echo   [OK]   %~2 ^(new^)

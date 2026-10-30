@@ -436,6 +436,12 @@ for ($i = 0; $i -lt $envBytes.Length; $i++) {
   - 同一段内容单独放进一个小文件（76 字节）能找到 —— 和文件大小有关，但不是阈值型的；
   - 括号转义、把括号换成方括号都**没有**用；删掉那一行就正常。
   规则没有定性，**不要依赖 `call :label` 在这种文件里能工作**。
+
+  > **2026-10-30 补充：真正的根因是行尾，不是标签查找。**
+  > 上面所有"条件"都是在 **LF 行尾**的 `.bat` 上测出来的。把文件转成 CRLF，
+  > `call :label` 在同样的位置、同样的字节偏移下全部正常。
+  > 详见 entry 34 —— **先修行尾，再谈要不要绕开 `call :label`**。
+
 - **Prevention**: 需要子程序时优先用 `goto` + 明确的返回点（本仓库的 `goto :DONE` 模式）；
   实在要用 `call :label`，把子程序放在调用点**前面**，或者干脆内联（几行就内联）。
   `update_scripts.bat` 里大量 `call :CHECK_ONE` 是好的 —— 但那是另一个文件，不能拿来推断。
@@ -609,6 +615,13 @@ set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\co
   - 文件改成 CRLF 行尾也正常（字节偏移变了）；
   - 最小复现（40 行以内的 `goto :LOOP`）**不复现** —— 和文件内容/长度有关，不是阈值型的。
   规则没有定性，**不要依赖回跳 goto 能工作**。
+
+  > **2026-10-30 补充：真正的根因是行尾，不是回跳本身。**
+  > "改成 CRLF 就正常"当时被记成巧合，其实不是巧合：**LF 行尾的批处理文件，
+  > cmd 用字节偏移跟踪文件位置，`goto` / `call :label` 的跳转位置会算错**。
+  > 转成 CRLF 之后，同一个文件、同样的回跳，全部稳定复现正常。
+  > 详见 entry 34 —— **回跳/goto 在 CRLF 下是安全的，行尾才是要修的东西**。
+
 - **Prevention**: 脚本里不要有"跳回上面某个标签"的 `goto`。
   - 参数解析用 `for %%A in (%*) do (...)` 一次扫完，天然没有回跳；
   - 循环用 `for /l`（计数）或 `for /f`（枚举），不要 `goto` 回去；
@@ -679,3 +692,230 @@ set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\co
 - **Root cause**: `for %%A in (%*)` 的 `%%A` 是 `%*` 展开后的**原始 token**，
   shell 加的引号还在里面（实测 `%%A` = `"parse regression test"`，`%%~A` = `parse regression test`）。
 - **Prevention**: 取值一律用 `%%~A`；`%%A` 只用来做整词比较（`if /i "%%~A"=="--flag"`）。
+
+## 27. `New-Item -ItemType SymbolicLink` 的权限错误是**非终止**错误，会"谎报成功"
+
+- **Symptom**: 分发脚本给四个目标全部打印 `[OK] linked`，但事后检查**一个链接都没建成**，
+  目标目录根本不存在。同时 stderr 里躺着 `Administrator privilege required for this operation`。
+- **Root cause**: `New-Item` 遇到权限问题只写一条错误记录，**不抛异常**。
+  脚本里 `$ErrorActionPreference = 'Continue'`（默认值）时，`try { New-Item ... } catch { ... }`
+  的 catch 根本不会进，代码继续往下走，于是打印了假的成功。
+- **Prevention**:
+  - `New-Item ... -ErrorAction Stop` 把错误变成终止错误；
+  - 成功后**再验证一次**：`Get-Item -Force` 的 `LinkType` 必须是 `SymbolicLink` / `Junction`；
+  - 复制模式也要验证目标里真的有 `SKILL.md`。
+- **Safe pattern**:
+
+  ```powershell
+  try {
+      New-Item -ItemType SymbolicLink -Path $target -Target $source -ErrorAction Stop | Out-Null
+      $made = Get-Item -LiteralPath $target -Force
+      if ($made.LinkType -ne 'SymbolicLink') { throw "not a link" }
+      Write-Output "[OK] linked"
+  } catch {
+      # fallback: copy
+  }
+  ```
+
+- **本机现状**: 建符号链接需要管理员或开发者模式，本机没有 → 实际分发用**复制**
+  （`-Mode Copy` 为默认）。源改了要重跑 `install_skills.bat`。
+
+## 28. `Copy-Item -Path "src\*" -Recurse` 会把子目录**摊平**
+
+- **Symptom**: skill 复制到目标后，`references/script_catalog.md` 变成了目标根目录下的
+  `script_catalog.md`，`SKILL.md` 里的相对链接全部失效。
+- **Root cause**: 通配符 + `-Recurse` 组合时，PowerShell 把 `src\references` 当成一项，
+  把它的**内容**铺到了目标根，而不是保留 `references/` 这一层。
+- **Prevention**: 逐项按字面路径复制：
+
+  ```powershell
+  New-Item -ItemType Directory -Force -Path $target | Out-Null
+  Get-ChildItem -LiteralPath $source -Force | ForEach-Object {
+      Copy-Item -LiteralPath $_.FullName -Destination $target -Recurse -Force
+  }
+  ```
+
+- **Safe pattern**: 复制完断言关键文件在**预期路径**上：
+  `Test-Path (Join-Path $target 'references\script_catalog.md')`。
+
+## 29. `claude mcp add` 拒绝以 `--` 开头的参数
+
+- **Symptom**: `claude mcp add automation-stack -s user -- uv --directory D:/... run mcp-automation-stack`
+  报 `error: unknown option '--directory'` —— 即使 `--` 之后也一样。
+- **Root cause**: Claude Code 的参数解析器把 `--` 之后的 `--directory` 仍当成自己的选项。
+- **Prevention**: 把命令包成一个 `.cmd` 包装器，注册时只给一个路径：
+
+  ```bat
+  REM run-server.cmd
+  uv --directory "%_DIR%" run mcp-automation-stack
+  ```
+
+  ```bash
+  claude mcp add automation-stack -s user -- "D:\...\mcp-automation-stack\run-server.cmd"
+  ```
+
+- **注意**: Codex 的 `config.toml` 用的是 `command = "uv"` + `args = [...]` 数组，
+  没有这个限制 —— 但两边用同一个包装器更省心。
+
+## 30. cmd 里 `"%~dp0"` 的尾随反斜杠会吃掉引号
+
+- **Symptom**: `run-server.cmd` 里 `uv --directory "%~dp0" run ...` 报
+  `error: 'uv' requires a subcommand but one was not provided`。
+- **Root cause**: `"D:\path\"` 里的尾随反斜杠把闭合引号转义掉了，cmd 传给 uv 的参数是坏的。
+- **Prevention**: 先把尾随反斜杠去掉再拼路径：
+
+  ```bat
+  set "_DIR=%~dp0"
+  if "%_DIR:~-1%"=="\" set "_DIR=%_DIR:~0,-1%"
+  uv --directory "%_DIR%" run mcp-automation-stack
+  ```
+
+## 31. skill 的 `SKILL.md` 用 **UTF-8 无 BOM**
+
+- **Symptom**: 分发到 agent 的 skill 能被 Claude 加载，但换个 loader（或换个版本）就
+  "没有 frontmatter"，description 读不出来。
+- **Root cause**: frontmatter 靠文件头三个字符是 `---` 来识别。BOM（`EF BB BF`）
+  排在它前面，严格的 loader 判定"不是 frontmatter"。Claude Code 2.1.296 能容忍，
+  但不能指望所有宿主都容忍。
+- **Prevention**: `05_Documentation/agent_integration/skills/**` 下的 `.md` 用
+  **UTF-8 无 BOM + LF**（与仓库其它文档"BOM" 的约定相反，这是唯一例外，
+  已写进根 `AGENTS.md` 的编码规则）。
+- **Safe pattern**: 分发后校验四端的 `SKILL.md` 与源哈希一致、且首字节是 `-`：
+
+  ```powershell
+  $b = [System.IO.File]::ReadAllBytes($skill)
+  $b[0] -eq 0x2D -and $b[1] -eq 0x2D -and $b[2] -eq 0x2D   # "---"
+  ```
+
+- **顺带**: 本机建目录符号链接需要管理员权限，所以 `install_skills.bat` 默认是**复制**
+  （`-Mode Copy`）。源改了要重跑分发脚本，脚本会覆盖已有副本。
+
+## 32. 同一个 skill 放两层 → 列表里出现**两条**
+
+- **Symptom**: 在 Codex 里搜 `embedded-automation` 出来两个结果，路径分别是
+  `~/.codex/skills/...` 和 `~/.agents/skills/...`。
+- **Root cause**: Codex 会**同时**扫 `~/.codex/skills/` 和 `~/.agents/skills/`，
+  两处都有同名 skill 就会渲染成两条（没有去重）。
+  本机既有 skill 里 `archify`、`c-coding-style`、`multi-star-skill` 也是双份，
+  所以这不是新问题，只是新加的 skill 跟着踩了。
+- **Prevention**: **一个 skill 只放一层**。
+  - Codex → `~/.codex/skills/<name>/`
+  - Claude CLI → `$CLAUDE_CONFIG_DIR/skills/<name>/`（本机是
+    `D:\software_download\Claude\cli\data\skills`）
+  - Claude Desktop → `D:\software_download\Claude\desktop-data\.claude\skills\`
+    （CLI 不扫这个目录，放这里不会让 CLI 出现重复）
+  - **不要**再放 `~/.agents/skills/`：Codex 也扫它。
+  `install_skills.ps1` 的默认目标列表因此只写三层，不含 `.agents\skills`。
+- **注意**: skill 列表是**会话启动时**的快照。改了分发目录后，当前会话里仍会显示旧的两条，
+  新开一个会话才是干净的一份。
+
+## 34. `.bat` 用了 LF 行尾 → cmd 跳到错误的行，脚本"少做了一半"还不报错
+
+- **Symptom**：`update_scripts.bat --apply` 报 `Summary: 1 to update`，可实际上改了
+  **2 个**文件。单独跑一次 dry-run，输出更怪：
+  - 结论行 `[OK] All scripts are up to date.` 打印了**两遍**；
+  - 21 个受管文件打印出 **22** 行状态，其中 2 个文件**根本没出现**
+    （`lib\prune_logs.ps1` 不见了），另 2 个重复出现；
+  - 行的顺序也是乱的：中间插了一段 `monthly_report.*`，然后才是 `lib\jlink_*`。
+  **最要命的是：退出码 0，没有任何报错。**
+- **Root cause**：**`.bat` 文件用了 LF 行尾。**
+  cmd.exe 在批处理文件里用**字节偏移**跟踪"当前读到哪"，而它的偏移算术假定行尾是
+  CRLF。LF-only 的文件里，`call :label` / `goto :EOF` 的跳转落点会算错，
+  于是 `call :CHECK_ONE` 返回后**从错误的行继续执行** —— 跳过几条、又重复几条。
+  落点取决于文件内容，所以**改一行就换一个坏法**，无法靠"记住哪个偏移有问题"来绕开。
+  仓库根 `AGENTS.md` 的编码规则里本来就写着 `.bat` 用 CRLF（entry 9），
+  但实际入库的 18 个 `.bat` **全是 LF** —— 规则被违反了。
+- **Prevention**：
+  - **`.bat` 一律 CRLF**（entry 9 的规则，本条是它的"为什么"）。
+  - 用 `.gitattributes` 钉死，别指望每个开发者的 `core.autocrlf` 设置：
+
+    ```gitattributes
+    *.bat text eol=crlf
+    * text=auto eol=lf
+    ```
+
+    仓库里存 LF，checkout 出来是 CRLF —— diff 干净，工作树正确。
+    **只改工作树不配 `.gitattributes` 是白干**：别人 clone 出来还是 LF。
+  - **别把症状当病因**。entry 22 / entry 23 把"标签查找不可靠 / 回跳 goto 不可靠"
+    当成了根因，于是给出了"不要用 `call :label`""不要回跳"这类绕行建议。
+    根因其实是行尾。**先修行尾，再决定要不要重构跳转结构。**
+  - **给脚本加自检**，让"控制流被跳过"变成响亮的失败而不是错的数字。
+    `update_scripts.bat` 现在把"应比对的文件数"从环境变量
+    （`Get-ChildItem Env:FILE_*_DST`）算出来，和实际处理过的条数比对，
+    对不上就 `[FAIL]` 并拒绝报数。
+- **Safe pattern**（验证某个 `.bat` 的行尾）：
+
+  ```powershell
+  $b = [IO.File]::ReadAllBytes($f)
+  $crlf = 0; $lf = 0
+  for ($i = 0; $i -lt $b.Length; $i++) {
+      if ($b[$i] -eq 10) { if ($i -gt 0 -and $b[$i-1] -eq 13) { $crlf++ } else { $lf++ } }
+  }
+  # CRLF 应等于行数，LFonly 应为 0
+  ```
+
+- **对照实验**（同一个文件，只改行尾，其余不动）：
+
+  | 版本 | 状态行数 | 唯一条目 | 结论行 |
+  |---|---|---|---|
+  | LF 原版 | 22 | **19**（丢 2 个） | 3 |
+  | LF + 中间插 1 行 | 22 | **19** | 3 |
+  | CRLF 原版 | 21 | 21 | 1 |
+  | CRLF + 中间插 1 行 | 21 | **21** | 1 |
+
+  CRLF 下插入一行不会改变行为 —— 说明它是结构性正确，不是偏移碰巧对上了。
+- **本仓库的真实 bug（2026-10-30 session）**：在 `p2532-hd` 上验证
+  `embedded-automation` skill + `mcp-automation-stack` 时发现。修法：
+  仓库加 `.gitattributes`，18 个 `.bat` 全转 CRLF，`update_scripts.bat` 加自检。
+
+
+## 33. 门禁的"没判"被当成"判过了"
+
+- **Symptom**: 增量编译（`make`）一个文件都不用重编时，IAR 只打一行
+  `Build is up to date`，日志里没有 `Total number of warnings:` 汇总行。
+  脚本照样打印 `[OK]  Build succeeded.`，退出码 0，MCP 还返回 `gate_passed: true` ——
+  看起来像"编译过了，门禁也过了"，实际上**门禁根本没执行**。
+  真正危险的是反过来的情况：日志被截断、IAR 改了输出格式，`iar_log_check.ps1`
+  读不到汇总行，旧代码只打一句 `[WARN]` 就当成功放行 —— **判不了被当成了判过了**。
+- **Root cause**: 旧实现只有"通过 / 不通过"两态，没有"不适用"和"无法验证"这两态。
+  - `iar_log_check.ps1` 读不到汇总行时一律返回 2，`build.bat` 把 2 映射成
+    `[WARN]` + 退出码 0；
+  - MCP 侧 `gate_passed = result.exit_code == 0`，只有当 `warnings`/`errors`
+    都非 None 时才用实测值覆盖。于是"没读到计数"直接落回 `True`。
+  两处都是同一个错误假设：**没有反证就是通过**。构建工具的门禁恰恰相反 ——
+  读不到计数时，什么都不能断言。
+- **Prevention**: 门禁拆成三态，每态一个明确的出口，**不允许静默降级**：
+  | 情况 | helper 退出码 | `build.bat` 退出码 | 语义 |
+  |---|---|---|---|
+  | 门禁执行了且通过 | 0 | 0 | 通过 |
+  | 门禁执行了且不通过 | 1 | 5 | 不通过 |
+  | 没东西可编（`make` 空转 / `clean`） | 3 | 0 | **不适用**，输出必须写明"gate not evaluated" |
+  | 该判却判不了（缺汇总行 / helper 缺失） | 2 | 5 | **无法验证** —— 失败，不是通过 |
+
+  MCP 侧 `gate_passed` 同步改成三态（`True` / `False` / `None`），`None` 表示
+  "门禁没跑过"。**任何"读不到就是好"的默认都等于把故障藏起来。**
+- **Safe pattern**（判定门禁结果时）:
+
+  ```bat
+  REM helper: 区分"没重编"和"判不了"
+  if ($warnings -lt 0 -or $errors -lt 0) {
+      if (Test-NoOpBuild) { Write-Output "[OK] Nothing was recompiled ..."; exit 3 }
+      Write-Output "[FAIL] No IAR totals in the log -- cannot judge ..."; exit 2
+  }
+  ```
+
+  ```python
+  # MCP: 没读到计数就是 None，不能是 True
+  gate_passed: bool | None = None
+  if warnings is not None and errors is not None:
+      gate_passed = warnings <= warn_baseline and errors <= error_baseline
+  ```
+
+- **验证**: 看日志里有没有 `Total number of warnings:` 那一行 —— 没有就说明这次
+  没有产生新的计数，**不能拿它当"门禁通过"的证据**。要确认门禁真的跑过，
+  必须看全量 `build` / `rebuild` 的日志。
+- **本仓库的真实 bug（2026-10-30 session）**: `p2532-hd` 项目上验证
+  `embedded-automation` skill + `mcp-automation-stack` 时发现。修法就是上表：
+  `iar_log_check.ps1` 加退出码 3、`build.bat` 把 2 映射成失败并给 3 单独的输出分支、
+  MCP 的 `gate_passed` 改成三态并加 `gate_note` 字段。
+

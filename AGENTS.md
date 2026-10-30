@@ -16,7 +16,7 @@
 | `02_Template_Management/` | bootstrap 新项目、同步本模板的更新 |
 | `03_Helper_Libraries/` | 上面这些脚本共用的 `.bat` / `.ps1` helper |
 | `04_File_Watcher/` | 保存即自动 build 的 PowerShell 脚本 |
-| `05_Documentation/` | `AGENTS.md` 模板、提示词库、填写清单 |
+| `05_Documentation/` | `AGENTS.md` 模板、提示词库、填写清单、agent 集成（skill / MCP 路由） |
 | `06_Project_Examples/` | 一个完整可工作的示例（YTM32B1MD1 FlexCAN） |
 | `_tracking/` | `TODO.md`、`IMPROVEMENTS.md`、`CHANGELOG.md`（下划线前缀表示这是元数据，不是脚本） |
 
@@ -42,6 +42,14 @@
 - 每个 `.bat` 脚本第一行必须是 `chcp 65001 > nul`（UTF-8 输出）
 - 脚本输出**用 ASCII**（英文）。非 ASCII / 中文写在 `AGENTS.md` 和 `README.md` 里，**不要**写在脚本输出里。理由：cmd 代码页不匹配会让中文乱码。
 - 文件编码必须是 **ASCII（无 BOM）**。如果用 PowerShell 写 `.bat`，用 `-Encoding ascii`（**不要**用 `-Encoding utf8`，会加 BOM，断 cmd 解析）。
+- **`.bat` 的行尾必须是 CRLF**。cmd.exe 在批处理文件里用**字节偏移**跟踪读到哪里，
+  这个偏移算术假定行尾是 CRLF。LF-only 的 `.bat` 里，`call :label` / `goto :EOF`
+  会跳到**错误的行** —— 静默跳过或重复执行，退出码还是 0。详见
+  `_tracking/PITFALLS.md` entry 34。仓库根的 `.gitattributes` 已经用
+  `*.bat text eol=crlf` 钉死，**不要**手工把 `.bat` 改回 LF。
+- **例外**：`05_Documentation/agent_integration/skills/**` 下的 `.md`（agent skill 源）用
+  **UTF-8 无 BOM**。skill 的 frontmatter 靠文件头三个字符是 `---` 来识别，
+  带 BOM 的文件在严格 loader 上会被判成"没有 frontmatter"。该目录下的 `.md` 允许含中文。
 
 ### 2. 脚本架构
 
@@ -176,6 +184,7 @@ git push origin main
 - **`05_Documentation/AGENTS_md/AGENTS.md`** —— per-project `AGENTS.md` 模板
 - **`05_Documentation/codex_prompt_library/codex_prompt_library.md`** —— 我们用到的所有 Codex 提示词
 - **`05_Documentation/fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md`** —— 填 `project.env.bat` 和 `AGENTS.md` 占位符的清单
+- **`05_Documentation/agent_integration/AGENTS.md`** —— agent 集成目录（skill 路由表、脚本功能分类、MCP 壳的分工）
 - **`_tracking/TODO.md`** —— 待办任务
 - **`_tracking/IMPROVEMENTS.md`** —— 后续增强
 - **`_tracking/CHANGELOG.md`** —— 变更历史

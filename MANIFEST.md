@@ -90,6 +90,12 @@
 | `templates/AGENTS.md` | `templates` 目录手册 |
 | `operation_guides/11-flash.md` | 烧录 + JLink RTT Viewer 操作流程 |
 | `operation_guides/12-self-driven-flow.md` | codex 自驱工作流操作流程 |
+| `agent_integration/AGENTS.md` | agent 集成目录总览 |
+| `agent_integration/skills/embedded-automation/SKILL.md` | agent skill：触发条件 + 按功能类型分的工具路由表 |
+| `agent_integration/skills/embedded-automation/references/script_catalog.md` | 全量入口脚本、参数、退出码语义（分类唯一来源） |
+| `agent_integration/skills/embedded-automation/references/mcp_tools.md` | MCP 三个 tool 的参数契约与失败码速查 |
+| `agent_integration/install_skills.bat` | 把 skill 分发到 Codex / Claude / agents（幂等） |
+| `agent_integration/install_skills.ps1` | 分发逻辑（建链接或复制） |
 
 ## 06_Project_Examples/
 

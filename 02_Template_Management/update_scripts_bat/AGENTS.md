@@ -34,6 +34,8 @@ C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 | `build.bat` | `.scripts\build.bat` |
 | `flash.bat` | `.scripts\flash.bat` |
 | `rtt_viewer.bat` | `.scripts\rtt_viewer.bat` |
+| `rtt_logger.bat` | `.scripts\rtt_logger.bat` |
+| `lib\rtt_logger.ps1` | `.scripts\lib\rtt_logger.ps1` |
 | `generate_agents.bat` | `.scripts\generate_agents.bat` |
 | `generate_agents.ps1` | `.scripts\generate_agents.ps1` |
 | `agents_template.md` | `.scripts\agents_template.md` |
@@ -41,11 +43,43 @@ C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 | `fix_build.bat` | `.scripts\fix_build.bat` |
 | `lib\common.bat` | `.scripts\lib\common.bat` |
 | `lib\prune_logs.ps1` | `.scripts\lib\prune_logs.ps1` |
-| `daily_report_bat\daily_report.bat` | `.scripts\daily_report.bat` |
-| `weekly_report_bat\weekly_report.bat` | `.scripts\weekly_report.bat` |
-| `weekly_report_bat\weekly_report.ps1` | `.scripts\weekly_report.ps1` |
-| `monthly_report_bat\monthly_report.bat` | `.scripts\monthly_report.bat` |
-| `monthly_report_bat\monthly_report.ps1` | `.scripts\monthly_report.ps1` |
+| `lib\jlink_result.ps1` | `.scripts\lib\jlink_result.ps1` |
+| `lib\jlink_device.ps1` | `.scripts\lib\jlink_device.ps1` |
+| `lib\jlink_run.ps1` | `.scripts\lib\jlink_run.ps1` |
+| `lib\iar_log_check.ps1` | `.scripts\lib\iar_log_check.ps1` |
+| `daily_report.bat` | `.scripts\daily_report.bat` |
+| `weekly_report.bat` | `.scripts\weekly_report.bat` |
+| `weekly_report.ps1` | `.scripts\weekly_report.ps1` |
+| `monthly_report.bat` | `.scripts\monthly_report.bat` |
+| `monthly_report.ps1` | `.scripts\monthly_report.ps1` |
+
+共 **21** 个文件。`.scripts\update.bat` **不在**清单里 —— 它含 per-machine 的
+`TEMPLATE_DIR`，被同步覆盖会坏事。
+
+## 自检：比对条数必须和受管文件数一致
+
+脚本在比对阶段和应用阶段各数一次处理过的文件数：
+
+- **期望值**从环境变量算出来 —— `(Get-ChildItem Env: | Where-Object { $_.Name -like 'FILE_*_DST' }).Count`。
+  它从**同一批 `FILE_*_DST` 变量**推导，不是第二份手工维护的清单，所以不会和上面的表脱节。
+- **实际值**由 `:CHECK_ONE` / `:APPLY_ONE` 里的 `set /a` 计数器累加。
+
+两个数对不上就 `[FAIL]` 并**拒绝报数**、退出码 1。
+
+为什么需要它：cmd 在 LF 行尾的批处理文件里用字节偏移跟踪位置，`call :label`
+返回后会跳到**错误的行**，于是比对阶段会**静默跳过或重复**几条 ——
+"Summary: N to update" 会是错的，而退出码还是 0。
+行尾改成 CRLF 之后这类问题不再发生（见 `_tracking/PITFALLS.md` entry 34），
+但自检留着做第二道防线：**万一控制流再出问题，要响亮地失败，不能报个错的数字。**
+
+## 这个文件必须是 CRLF
+
+cmd.exe 用字节偏移跟踪批处理文件的位置，偏移算术假定行尾是 CRLF。
+**LF-only 的 `.bat` 里，`call :label` / `goto :EOF` 会跳到错误的行**，
+表现为：状态行数对不上、个别文件消失、结论行打印两遍、退出码仍是 0。
+
+仓库根的 `.gitattributes` 用 `*.bat text eol=crlf` 钉死了这一条。
+**不要手工把 `.bat` 改回 LF。**
 
 ## 保留的文件（永不覆盖）
 

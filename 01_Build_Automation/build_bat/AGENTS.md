@@ -11,11 +11,26 @@
 
 `build.bat flash` 是对 `build.bat build` 与兄弟脚本 `flash.bat` 的薄封装：
 
-1. 跑 `build.bat build`（退出码存在 `%RC%` 里）；
-2. 如果 `%RC% == 0`，调 `%~dp0flash.bat`，把 `%RC%` 覆盖成它的退出码；
-3. 末尾统一 `endlocal & exit /b %RC%`——哪个步骤最后设置 `%RC%`，谁就是最终退出码。
+1. 设 `DO_FLASH_AFTER=1`，**前向跳转**进 `:SUB_BUILD`（编译 + 质量门禁）；
+2. 所有编译结局（成功 / 门禁不通过 / 门禁无法验证 / 编译失败）都汇到 `:POST_BUILD`；
+3. `:POST_BUILD` 里若 `DO_FLASH_AFTER=1` 且 `%RC%==0`，调 `%~dp0flash.bat`，
+   把 `%RC%` 覆盖成它的退出码；
+4. 末尾统一 `endlocal & exit /b %RC%`——哪个步骤最后设置 `%RC%`，谁就是最终退出码。
 
-这是已经配好 `.scripts\flash.bat` 的项目的推荐入口。链式行为：**只有 build 成功才会调 flash**。完整烧录流程见 [flash.bat AGENTS.md](../flash_bat/AGENTS.md) 和 [operation_guides/11-flash.md](../../05_Documentation/operation_guides/11-flash.md)。
+链式行为：**只有 build 成功才会调 flash**。完整烧录流程见
+[flash.bat AGENTS.md](../flash_bat/AGENTS.md) 和
+[operation_guides/11-flash.md](../../05_Documentation/operation_guides/11-flash.md)。
+
+> **两个曾经让这条链彻底跑不起来的坑，现在都堵上了：**
+>
+> 1. **`IAR_MODE` 的赋值时机**。`flash` 是**本脚本自己的模式名**，不是 iarbuild 的
+>    命令。链里的编译步骤必须用 `iarbuild -build`，否则命令行变成
+>    `iarbuild <proj> -flash FLASH`，iarbuild 报 `Unknown command "-"`，退出码 31。
+>    现在 `:SUB_FLASH` 显式把 `IAR_MODE` 覆盖成 `build`。
+> 2. **`call :SUB_BUILD` 会把环境拆了**。编译步骤的出口是 `:DONE`，那里有
+>    `endlocal & exit /b %RC%`；被 `call` 进来时，`endlocal` 会连 `%RC%` 一起销毁，
+>    回到调用点后 `if not %RC% EQU 0` 读到空值。现在**不用 `call :label`**，
+>    改成一个标志位 + 前向跳转。
 
 ## 调用方式
 
@@ -50,11 +65,11 @@
 
 | 码 | 含义 |
 |---|---|
-| 0 | IAR 退出码 0 **且** 质量门禁通过 |
+| 0 | IAR 退出码 0 **且** 质量门禁通过（或门禁不适用，见下） |
 | 1 | IAR 退出码非 0（编译错误） |
 | 3 | `.ewp` 找不到 |
 | 4 | 残留 `ninja.exe` 锁住了 IAR 的 build log |
-| 5 | 编译过了，但**质量门禁**没过（新增 warning，或有 error） |
+| 5 | 编译过了，但**质量门禁**没过（新增 warning，或有 error），**或门禁无法验证** |
 | 99 | `lib\common.bat` 加载失败 |
 
 ## 质量门禁（warning / error）
@@ -82,7 +97,33 @@ Total number of warnings: 2
 门禁不通过时它会打印新增的 warning 原文，并给出该往 `project.env.bat` 里写的基线行。
 **脚本不会自动改 `project.env.bat`** —— 要接受当前状态，自己把那行抄进去。
 
-`clean` 模式不编译，没有汇总行，跳过门禁。
+### 门禁有三种结果，不要把"没判"当成"判过了"
+
+`clean` 模式不编译，没有汇总行，跳过门禁。增量 `make` 如果一个文件都不用重编，
+IAR 报 `Build is up to date`，同样没有汇总行。这两种情况下**门禁根本没有执行**，
+脚本会明确说出来，而不是假装通过：
+
+```
+[OK]  Build succeeded. (nothing recompiled -- quality gate not evaluated)
+```
+
+真正判不了（编过东西、日志却没有汇总行，或者门禁 helper 缺失）时，脚本**失败**
+（退出码 5），因为**无法验证的门禁不等于通过的门禁**：
+
+```
+[FAIL] Build finished, but the warning/error gate could not be verified.
+```
+
+| 情况 | 退出码 | 输出 |
+|---|---|---|
+| 门禁执行了，且通过 | 0 | `[OK]  Build succeeded.` |
+| 门禁执行了，且不通过 | 5 | `[FAIL] ... the warning/error gate rejected it.` |
+| 没东西可编（`make` 空转 / `clean`） | 0 | `[OK]  Build succeeded. (... quality gate not evaluated)` |
+| 该判却判不了（日志缺汇总行 / helper 缺失） | 5 | `[FAIL] ... the warning/error gate could not be verified.` |
+
+**要确认门禁真的跑过，看全量 `build` / `rebuild` 的日志。** 增量 `make` 的日志
+只有一行 `Build is up to date`，里面没有 `Total number of warnings:`，说明这次
+没有产生新的计数 —— 不能拿它当"门禁通过"的证据。
 
 ## 日志保留
 
@@ -103,11 +144,17 @@ helper 不在时跳过清理，不影响构建。
 
 ## 已知问题
 
-- **这个文件里不要用 `call :label`**。cmd 的标签查找在这个文件的位置上会失灵：
-  `call :CHECK_NINJA_LOCK` 会报 "The system cannot find the batch label specified"。
+- **这个文件里不要用 `call :label`**。历史上 cmd 的标签查找在这个文件里失灵过
+  （`call :CHECK_NINJA_LOCK` 报 "The system cannot find the batch label specified"），
   残留 ninja 的检查因此**内联**在主流程里，只用 `goto`。
   （`update_scripts.bat` 里大量 `call :label` 是好的 —— 同一个坑不是全局的，
   但这个文件里已经踩过，别再把子程序加回来。）
+  > **2026-10-30 更新**：当时的真正根因是**行尾**，不是标签查找本身。
+  > 仓库的 `.bat` 当时全是 LF，cmd 的字节偏移算术在 LF 下会算错，`call :label`
+  > 返回后跳到错误的行。现在 `.bat` 一律 CRLF（`_tracking/PITFALLS.md` entry 34），
+  > `call :label` 在同样的位置是稳的。但**保持只用 `goto` 仍然是好习惯** ——
+  > 本文件现在一个 `call :label` 都没有，flash 链也改成了标志位 + 前向跳转。
+- **本文件必须是 CRLF 行尾**。LF 会让 cmd 跳到错误的行，而且**不报错**。
 - **IAR 9.x 不支持 `--log` flag** — 我们用 stdout/stderr 重定向代替。
 - **wmic 在 Win10 22H2+ 已弃用** — 时间戳改用 PowerShell `(Get-Date)`。
 - Win10 1709 及更早版本，长路径（>260 字符）会失败。

@@ -2,6 +2,55 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-10-29 -- agent 集成：脚本栈变成 agent 可自主调用的工具（skill 路由 + 薄 MCP 壳）
+
+**Context**: 用户想让 Codex、Claude Code（本机两者都跑 MiniMax-M3）在收到自然语言需求时
+**自己判断该不该用、用哪个**本仓库的工具，而不是人手敲命令。本机已有两块可复用资产：
+`mcp-embedded-flash`（Python MCP + 集中的流程主文档 `AGENTS.embedded-loop.md`），
+以及各 agent 的 skill 机制（Codex `~/.codex/skills`、Claude `$CLAUDE_CONFIG_DIR/skills`）。
+
+**What changed**:
+
+- **Skill 源**（新增 `05_Documentation/agent_integration/`）：
+  - `skills/embedded-automation/SKILL.md` —— frontmatter 的 description 承载"该不该用"
+    （IAR 编译 / 烧录 / 校验 / RTT 日志 / 报告 / 初始化项目等中英文触发词，并声明
+    "串口日志流请用 embedded-flash"），正文是按**功能类型**分五类的路由表
+    （构建 / 烧录 / 观测 / 报告 / 工程引导），每类给命令、成功判据、退出码语义和硬约束
+    （探针互斥、需板在位）。
+  - `skills/embedded-automation/references/script_catalog.md` —— 全量入口脚本分类登记
+    （**唯一分类来源**，改分类必须与 SKILL.md 同步）。
+  - `skills/embedded-automation/references/mcp_tools.md` —— MCP tool 的参数契约与失败码速查。
+  - `skills/embedded-automation/references/dependencies.md` —— 新项目用这套工具的依赖清单：
+    skill 本身零依赖，项目侧要装脚本栈 + 填 env，MCP 可选，附换机器检查清单。
+  - `install_skills.bat` / `.ps1` —— 幂等分发到 Codex、Claude CLI、Claude Desktop、agents
+    四处。本机**没有建符号链接的权限**，实际用复制（`-Mode Copy` 为默认）。
+- **MCP 薄壳**（新增独立仓库
+  `D:\working_file\WorkSpace\tools\myself_mcp\mcp-automation-stack\`）：
+  Python + `mcp` SDK + uv + pytest，工程约定与 `mcp-embedded-flash` 完全对齐
+  （`types.Tool` 手写 schema、`{"success":...}` 返回、统一错误信封
+  `{code, category, message, details}`、`src/` 布局）。
+  三个 tool：`build_project` / `flash_project_image` / `capture_rtt_logs`。
+  - **不引入第二个项目配置**：直接读项目自己的 `.scripts\project.env.bat`。
+  - **薄壳**：底层只调现有 `.scripts\*.bat`，不复制任何脚本逻辑。
+  - `mode` 不含 `flash`：编译与烧录分两次调用，避免绕过 verify 参数。
+  - 与 `mcp-embedded-flash` 的分工写进 skill 与文档：烧录→本 server，串口流→embedded-flash。
+- **注册**：Codex `~/.codex/config.toml` 加 `[mcp_servers.automation-stack]`；
+  Claude Code 用 `claude mcp add automation-stack -s user -- ...\run-server.cmd`。
+  `run-server.cmd` 是包装器，因为 `claude mcp add` 拒绝以 `--` 开头的参数。
+- **分发目标修正**：最初同时分发到 `~/.codex/skills` 和 `~/.agents/skills`，
+  而 Codex 两个目录都扫 → skill 列表里出现**两条**同名 skill。
+  已去掉 `~/.agents/skills` 这一层（一个 skill 只放一层，见 PITFALLS 32）。
+
+**验证**：
+
+- `uv run pytest` —— 23 passed（env 解析、bat runner、三个 tool 的返回映射）。
+- 实机冒烟（`p2532-hd`）：`build_project` → `warnings=2`（=基线）、`errors=0`、
+  `gate_passed=true`；`flash_project_image(verify=true)` → `device=YTM32B1MD14G0MLHT`、
+  `verified=true`；`capture_rtt_logs(duration_s=8)` → 1258 B 实板日志。
+- MCP 端到端：客户端 initialize → 列出三个 tool → 实际调用 `capture_rtt_logs` 成功。
+- 分发：四端 `SKILL.md` + `references/` 结构完整。
+- **Claude 实测能发现该 skill**：一句自然语言提问，模型直接答出 skill 的 description 前 40 字。
+
 ## 2026-10-29 -- RTT 日志改用官方 RTT Logger（撤掉固件里的 8 KB RAM 日志区）+ 清掉 cmd 回跳 goto
 
 **Context**: 用户指出 RTT Viewer 自带的 logging 本来就能落盘，不该在固件里再开一块缓存占 RAM。
@@ -564,3 +613,83 @@ file(s), removed 29 old one(s)`，日志数收敛到 5；再跑一次仍是 5。
 **Encoding**: 所有新增和修改文件遵循仓库约定 —— 中文 .md 用 UTF-8 BOM + LF；ASCII .md 用 UTF-8 无 BOM + LF。逐文件字节审计过。
 
 **Verification**: §12 自包含（不依赖外部 prompt）；`12-self-driven-flow.md` `依赖文件清单与移植` 块完整；根 AGENTS 硬约束与 §12 prompt 互引；fill_in_checklist `B++` 与手册镜像。
+
+## 2026-10-30 -- 构建质量门禁改成三态："没判"不再被当成"判过了"
+
+**Context**: 在 `p2532-hd` 项目上验证 `embedded-automation` skill + `mcp-automation-stack` 时发现误判。增量 `make` 一个文件都不用重编时，IAR 只打 `Build is up to date`，日志里没有 warning/error 汇总行。旧实现里 `iar_log_check.ps1` 返回 2（读不到计数），`build.bat` 只打一句 `[WARN]` 就走成功分支，输出 `[OK]  Build succeeded.`、退出码 0；MCP 侧 `gate_passed = exit_code == 0` 也落回 `True`。**门禁根本没执行，却报成了门禁通过。** 更糟的是反过来的情况：日志被截断或 IAR 改了输出格式，同样读不到汇总行，旧代码照样静默放行 —— "判不了"被当成了"判过了"。
+
+**What changed**：
+
+- `03_Helper_Libraries/iar_log_check_ps1/iar_log_check.ps1`：新增退出码 **3 = 没重编任何文件**（识别 IAR 的 `Build is up to date` / `Nothing to do`），与退出码 **2 = 该判却判不了** 区分开。新增 `Test-NoOpBuild` 辅助函数。退出码 2 语义收紧为"异常"，不再是"无法判断就放过"。
+- `01_Build_Automation/build_bat/build.bat`：门禁分支重写。helper 退出码 3 → 走新的 `:GATE_NOT_APPLICABLE`，输出 `[OK]  Build succeeded. (nothing recompiled -- quality gate not evaluated)`，退出码 0；helper 退出码 2 → `:GATE_CANNOT_VERIFY`，输出 `[FAIL] ... could not be verified`，**退出码 5**；门禁 helper 缺失 → `:GATE_NO_HELPER`，同样**退出码 5**（无法验证 ≠ 通过）。`clean` 模式新增 `:CLEAN_OK` 分支，输出 `[OK]  Clean done. (no compilation -- quality gate not evaluated)`，不再谎称 "Build succeeded"。所有 `goto` 目标保持为**前向跳转**（PITFALLS 23）。
+- `01_Build_Automation/build_bat/AGENTS.md`：退出码表补上"或门禁无法验证"；新增「门禁有三种结果，不要把"没判"当成"判过了"」小节，含四态对照表和"要确认门禁真的跑过，看全量 build/rebuild 的日志"的判据。
+- `03_Helper_Libraries/iar_log_check_ps1/AGENTS.md`：退出码表补上 2 / 3 的区分与 `build.bat` 的映射表；已知问题补上"空构建识别依赖 IAR 英文提示，措辞变了会退化成退出码 2（方向安全但需要更新匹配串）"。
+- `_tracking/PITFALLS.md`：新 entry **33**「门禁的"没判"被当成"判过了"」，含 Symptom / Root cause / Prevention / Safe pattern / 验证方法。
+- `05_Documentation/agent_integration/skills/embedded-automation/`（skill 源）：`SKILL.md` 路由表补上 build.bat 的三态门禁语义和"看日志有没有汇总行"的判据；`references/mcp_tools.md` 补 `gate_passed` 的三态定义和新增的 `gate_note` 字段；`references/script_catalog.md` 同步退出码表。
+
+**Encoding**: 遵循仓库约定 —— 中文 `.md`（`AGENTS.md`、`CHANGELOG.md`、`PITFALLS.md`）用 UTF-8 BOM + LF；ASCII `.bat` / `.ps1` 用 UTF-8 无 BOM + LF。改完逐文件字节审计过，BOM 与行尾均未破坏。
+
+**Verification**: `p2532-hd` 上跑 `build.bat make`（空转）→ 输出 `Build succeeded. (nothing recompiled -- quality gate not evaluated)`、退出码 0，日志无汇总行；`build.bat build`（全量）→ 正常判门禁、退出码 0、`warnings: 2 (baseline 2)`；`build.bat clean` → 输出 `Clean done.`。MCP 侧 `build_project` 在 make 模式下返回 `gate_passed: null` + `gate_note`，不再是 `true`；单测 26 passed。
+
+## 2026-10-30 -- Fix the LF line endings that made cmd jump to the wrong line
+
+**Context**: 在 `p2532-hd` 上验证同步脚本时发现 `update_scripts.bat --apply` 报的
+`Summary: 1 to update` 与实际改动数不符。单独跑 dry-run 更明显：结论行打印两遍、
+21 个受管文件打印出 22 行状态、其中 2 个文件整个消失、顺序也是乱的 ——
+**退出码 0，零报错**。查下来根因是 **`.bat` 文件用了 LF 行尾**：cmd.exe 在批处理文件里
+用**字节偏移**跟踪读到哪里，这个算术假定行尾是 CRLF。LF-only 的文件里，
+`call :label` / `goto :EOF` 的跳转落点算错，返回后从错误的行继续执行 ——
+静默跳过几条又重复几条。落点取决于文件内容，所以**改一行就换一个坏法**。
+
+对照实验（同一个文件，只改行尾）：LF 原版 22 行状态 / 19 个唯一条目 / 3 次结论行；
+LF + 插一行 22 / 19 / 3；**CRLF 原版 21 / 21 / 1**；**CRLF + 插一行 21 / 21 / 1**。
+CRLF 是结构性正确，不是偏移碰巧对上了。仓库根 `AGENTS.md` 的编码规则里本来就写着
+`.bat` 用 CRLF（entry 9），但实际入库的 18 个 `.bat` 全是 LF —— 规则被违反了。
+
+**What changed**：
+
+- **仓库根新增 `.gitattributes`**：`*.bat text eol=crlf` + `* text=auto eol=lf`。
+  仓库里存 LF、checkout 出来是 CRLF —— diff 干净，工作树正确。只改工作树不配这个文件
+  是白干：别人 clone 出来还是 LF。
+- **18 个 `.bat` 全部转成 CRLF**（ASCII、无 BOM 不变）：`01_Build_Automation/`、
+  `02_Template_Management/`、`03_Helper_Libraries/`、`06_Project_Examples/` 下的
+  `build.bat` / `flash.bat` / `fix_build.bat` / `rtt_logger.bat` / `rtt_viewer.bat` /
+  `common.bat` / `daily_report.bat` / `weekly_report.bat` / `monthly_report.bat` /
+  `generate_agents.bat` / `new_project.bat` / `update_scripts.bat` / `update.bat` /
+  `install_skills.bat` / `project.env.bat`。
+- **`update_scripts.bat` 加自检**：比对阶段和应用阶段各自数一次处理过的条数，
+  和"期望条数"比对 —— 期望值从**环境变量**推导
+  （`(Get-ChildItem Env: | Where-Object { $_.Name -like 'FILE_*_DST' }).Count`），
+  不是第二份手工清单，所以不会和文件表脱节。对不上就 `[FAIL]` 并**拒绝报数**。
+  目的：万一控制流再出问题，要响亮地失败，不能报个错的数字。
+- **`update_scripts.bat` 的 `管理的文件` 表订正**（15 条 → 实际的 21 条），并写明
+  `.scripts\update.bat` 不在清单里（它含 per-machine 路径）。
+- **`update.bat`（项目内薄包装）修复**：它指向的模板路径
+  `C:\Users\25237\Documents\Codex\...` 早已失效，`new_project.bat` 会把这个坏包装
+  拷给每个新项目。改成**环境变量优先**（`if not defined TEMPLATE_DIR`），
+  默认值指向本机真实模板位置，错误提示里给出两种改法。
+- **`build.bat` 的 flash 链修复**（同步验证时发现，与行尾无关，是既有缺陷）：
+  - `IAR_MODE` 的赋值时机 —— `flash` 是本脚本自己的模式名，**不是 iarbuild 的命令**。
+    链里的编译步骤之前会跑成 `iarbuild <proj> -flash FLASH`，iarbuild 报
+    `Unknown command "-"`，退出码 31。现在 `:SUB_FLASH` 显式把 `IAR_MODE` 覆盖成 `build`。
+  - `call :SUB_BUILD` → 编译出口 `:DONE` 的 `endlocal` 会把 `%RC%` 一起销毁，
+    回到调用点后 `if not %RC% EQU 0` 读到空值。现在改成 `DO_FLASH_AFTER` 标志位 +
+    全部**前向跳转**（本文件已无任何 `call :label`）。
+- **文档**：根 `AGENTS.md` 编码规则补上"`.bat` 必须 CRLF"；
+  `_tracking/PITFALLS.md` 新增 **entry 34**（LF 行尾 → cmd 跳错行，含对照实验表），
+  并给 entry 22 / entry 23 补交叉引用 —— 那两条把"标签查找不可靠 / 回跳不可靠"
+  当成了根因，真实根因是行尾；
+  `build_bat/AGENTS.md`、`update_scripts_bat/AGENTS.md`、`update_bat/AGENTS.md`
+  三个 per-script 手册同步；
+  skill 的 `SKILL.md` 改掉"build.bat 不带 flash 模式"这句已经过时的话。
+
+**Encoding**: 遵循仓库约定 —— 中文 `.md` 用 UTF-8 BOM + LF；ASCII `.bat` / `.ps1`
+用 UTF-8 无 BOM，`.bat` **行尾 CRLF**、`.ps1` 行尾 LF。逐文件字节审计过。
+
+**Verification**: `update_scripts.bat` dry-run 输出 21 条唯一状态 + 1 次结论行，
+`Summary: 10 to update` 与实际 CRLF 变更数吻合；`--apply` 后项目 `.scripts` 下
+所有 `.bat` 均为纯 CRLF（`CRLF=N / LFonly=0`）；`.scripts\update.bat` 转发实测通过；
+`build.bat` 的 build / make / clean / flash **四种模式实测全部 exit 0**，
+flash 链输出 `[OK] Build + Flash succeeded.`；`flash.bat --verify` 实测通过。
+
+

@@ -62,9 +62,32 @@ Total number of warnings: 2
 |---|---|
 | 0 | 门禁通过 |
 | 1 | 门禁不通过（有新增 warning 或 error） |
-| 2 | 日志里没有 IAR 汇总行，无法判断（例如 clean 模式、或日志被截断） |
+| 2 | 日志里没有 IAR 汇总行，**且这次不是空构建** —— 无法判断 |
+| 3 | 这次**没有重编任何文件**（IAR 报 `Build is up to date`），门禁不适用 |
 
-`build.bat` 把 1 映射成自己的退出码 5；2 只打印 `[WARN]`，不判失败。
+2 和 3 都是"日志里没有汇总行"，但语义完全不同：
+
+- **3 = 没有新东西可判**。IAR 认为工程已经是最新，一个文件都没编，所以不可能产生
+  新的 warning。树相对上一次成功编译没有变化。
+- **2 = 该判却判不了**。这次编过东西，日志却没有汇总行（IAR 输出格式变了、
+  日志被截断、helper 指向了错误的文件）。这是异常，不是"没问题"。
+
+`build.bat` 的映射：
+
+| helper 退出码 | build.bat 退出码 | 含义 |
+|---|---|---|
+| 0 | 0 | 门禁通过 |
+| 1 | 5 | 门禁不通过 |
+| 2 | 5 | 门禁**无法验证** —— 不是通过 |
+| 3 | 0 | 门禁不适用（没重编），输出会明说"gate not evaluated" |
+
+退出码 3 时 stdout 是：
+
+```
+[OK] Nothing was recompiled -- the warning/error gate does not apply.
+     IAR reported the project as already up to date; the tree is unchanged.
+     Run a full build (build.bat build) to evaluate the gate.
+```
 
 ## 依赖
 
@@ -75,6 +98,9 @@ Total number of warnings: 2
 - **只认 IAR 的英文汇总行**。日志语言或格式变了就读不到计数（退出码 2）。
 - **汇总行取最后一条**。IAR 每个工程组打印一次汇总，多工程时只看最后一个。
 - **基线不会自动更新**。要接受当前状态，开发者自己改 `project.env.bat`（脚本不写配置文件）。
+- **空构建识别依赖 IAR 的英文提示**（`Build is up to date` / `Nothing to do`）。
+  IAR 换了措辞，空构建会退化成退出码 2（无法验证），`build.bat` 会失败而不是
+  假通过 —— 方向是安全的（宁可失败不可误判通过），但需要更新这里的匹配串。
 
 ## 后续工作
 

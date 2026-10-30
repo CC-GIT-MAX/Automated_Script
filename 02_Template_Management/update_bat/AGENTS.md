@@ -19,14 +19,30 @@
 **不**直接接参数——所有配置在文件头：
 
 ```bat
-set "TEMPLATE_DIR=C:\path\to\template"
+if not defined TEMPLATE_DIR set "TEMPLATE_DIR=C:\path\to\template"
 ```
 
-跑完 `new_project.bat` 后**必须**手改这一行，让包装指向本机模板。
+`TEMPLATE_DIR` 是**环境变量优先**：先看环境里有没有 `TEMPLATE_DIR`，没有才用上面这行的默认值。
+所以有两种改法：
+
+- **改文件里那一行**（一次性，per-machine）；
+- **设环境变量**（per-shell，不动文件）：
+
+  ```bat
+  set TEMPLATE_DIR=D:\working_file\WorkSpace\scripts\Automated_Script_Summary\02_Template_Management\update_scripts_bat
+  .scripts\update --apply
+  ```
+
+> 仓库里这行的默认值曾经指向一个已经不存在的旧路径
+> （`C:\Users\25237\Documents\Codex\...`），导致 `new_project.bat` 拷给每个新项目的包装
+> 一装上就是坏的。现在默认指向本机真实模板位置，并用环境变量留了后路。
+
+跑完 `new_project.bat` 后**必须**确认这一行指向本机模板（或设好环境变量）。
 
 ## 输出
 
-跟 `update_scripts.bat` 一样（它只是个转发调用）。
+跟 `update_scripts.bat` 一样（它只是个转发调用）。转发本身的失败（模板路径不对）
+由包装报 `[ERROR] Template not found at: ...`，退出码 1。
 
 ## 依赖
 
@@ -35,8 +51,9 @@ set "TEMPLATE_DIR=C:\path\to\template"
 
 ## 已知问题
 
-- `TEMPLATE_DIR` 是**per-machine**配置，不是 per-project。如果项目通过 git 共享，`update.bat` 里可能是别人的路径。**在每台机器上手改一次**。
-- 包装不校验 `TEMPLATE_DIR`。路径写错就报通用 `[ERROR] Template not found`。
+- `TEMPLATE_DIR` 是**per-machine**配置，不是 per-project。如果项目通过 git 共享，`update.bat` 里可能是别人的路径。**在每台机器上手改一次**，或设环境变量。
+- 包装**不**校验 `TEMPLATE_DIR` 指向的脚本是不是本仓库的版本。路径写错就报通用 `[ERROR] Template not found`。
+- 本包装**不在** `update_scripts.bat` 的同步清单里 —— 它含 per-machine 路径，被同步覆盖会坏事。要更新它得手动从 `02_Template_Management/update_bat/update.bat` 拷。
 
 ## 后续工作
 
