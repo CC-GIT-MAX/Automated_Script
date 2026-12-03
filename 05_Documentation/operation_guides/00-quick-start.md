@@ -226,8 +226,9 @@ SEGGER_RTT_printf(0, "hello %d\r\n", value);   /* 必须 channel 0 */
 
 ### ④ `rtt\` 和 `app_rtt_log.h` 被 gitignore 了
 
-bootstrap 默认把这两个加进 `.gitignore`（它们是从模板拷出来的生成物）。
-如果你打算把官方 SEGGER 实现**提交进仓库**，记得把这两条从 `.gitignore` 里删掉，否则换台机器 clone 下来就是空目录。
+只有 stub sidecar **真的生成了**，bootstrap 才会把 `/rtt/` 和 `/app_rtt_log.h` 加进 `.gitignore`；两条都用 `/` 锚定仓库根，不会误伤 `app\Rtt\`。
+
+项目已经集成官方 SEGGER RTT 时，`new_project.bat` 不会生成这两个路径、也不写这两条规则。要把官方实现提交进仓库，就放进参与编译的目录（如 `app\Rtt\`），不要往 `rtt\` 里塞。
 
 ### ⑤ J-Link 探针一次只能服务一个客户端
 

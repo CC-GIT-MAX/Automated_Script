@@ -15,24 +15,31 @@
 
 ### 1. 部署项目代码侧 RTT 头文件
 
-`new_project.bat` 已经把模板拷贝到项目里。如果拷贝后改了模板，需要手动同步：
+`new_project.bat` 已经把模板拷贝到项目里（`<PROJECT_ROOT>\rtt\` + `<PROJECT_ROOT>\app_rtt_log.h`）。如果拷贝后改了模板，需要手动同步：
 
 ```powershell
-copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\app_rtt_log.h" <PROJECT_ROOT>\app\app_rtt_log.h
-copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\*"      <PROJECT_ROOT>\app\rtt\
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\app_rtt_log.h" <PROJECT_ROOT>\app_rtt_log.h
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\*"      <PROJECT_ROOT>\rtt\
 ```
 
-在 IAR 工程的 Include Paths 里加上 `<PROJECT_ROOT>\app`。
+不要放在 `<PROJECT_ROOT>\app\rtt\`：Windows 文件系统大小写不敏感，它会和官方源码目录 `app\Rtt\` 合并成同一个文件夹。
+
+如果项目已经把官方 SEGGER RTT 编进镜像，`new_project.bat` 会跳过这一节（见下一节），此时不用再补 stub。
 
 ### 2. 决定是否走真实 RTT Viewer
 
 仓库里 `rtt\segger_rtt_stub.{h,c}` 是 **占位实现**，只会把日志写进一个内部环形 buffer，**JLink RTT Viewer 看不到任何东西**。
 
-要真正在 RTT Viewer 里看到日志，需要把 SEGGER 官方 RTT Release 里的 `SEGGER_RTT.h` 和 `SEGGER_RTT.c` 替换这两个文件。步骤：
+要真正在 RTT Viewer 里看到日志，需要集成 SEGGER 官方 RTT（4 个文件：`SEGGER_RTT.c` / `SEGGER_RTT.h` / `SEGGER_RTT_Conf.h` / `SEGGER_RTT_printf.c`）。步骤：
 
 1. 从 [SEGGER RTT 官方仓库](https://github.com/SEGGERMicro/RTT/releases) 下载最新 Release zip，或者从 J-Link 安装目录 `Samples\RTT\` 复制。
-2. 把官方 `SEGGER_RTT.h` / `SEGGER_RTT.c` 放到项目的 `rtt\` 下，覆盖 `segger_rtt_stub.{h,c}`。
-3. 重新编译。`app_rtt_log.h` 不需要改，因为它只用 `SEGGER_RTT_Init / _printf / _Write` 这几个 API。
+2. 把 4 个文件放进**参与编译的源码目录**，例如 `app\Rtt\`。**不要**放进 `rtt\` —— 那是被 gitignore 的生成物目录，默认不参与编译。
+3. 在 `.ewp` 里登记 `.c` 文件（`<file><name>$PROJ_DIR$\..\app\Rtt\SEGGER_RTT.c</name></file>` 这种形式），并把该目录加进 Include Paths，让 `#include "SEGGER_RTT.h"` 能解析。
+4. 重新编译。项目代码直接用官方 API（`SEGGER_RTT_printf(0, ...)`），不需要再改 `app_rtt_log.h`。
+
+> **不要把官方源码和 stub 生成的 `rtt\` 并存。** `new_project.bat` 会先查 `app\*\SEGGER_RTT.h` 和 `rtt\SEGGER_RTT.h`，命中就跳过 stub sidecar（`rtt\` + `app_rtt_log.h` 都不生成），并打印 `[SKIP] Official SEGGER RTT already integrated`。确实需要 stub 时加 `--force-rtt-stub`。
+>
+> 历史事故：旧版 `new_project.bat` 无条件生成 `rtt\` stub，项目又按本文档把官方源码放进 `app\Rtt\`，最后同时留下 `rtt\`（重复、不参与编译、被 gitignore）和 `app\Rtt\`（官方、进镜像）两个目录。清理时删掉 `rtt\` 和无人引用的 `app_rtt_log.h`，只保留 `app\Rtt\`。
 
 ### 3. 切换 RTT 日志开关
 
@@ -45,7 +52,7 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documenta
 把它从模板拷过来后改名：
 
 ```powershell
-copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\rtt_config.h.example" <PROJECT_ROOT>\app\rtt\rtt_config.h
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\rtt_config.h.example" <PROJECT_ROOT>\rtt\rtt_config.h
 ```
 
 ## 命令
@@ -259,7 +266,7 @@ A: `project.env.bat` 里加 `set "IAR_OUTPUT_EXT=.hex"`，或者显式 `set "JLI
 
 - 任何 `--verify` 通过或人工成功烧录后跑一次 `git status --short`，确认 RTT 模板切换/源代码改动是预期的。
 - `project.env.bat` 已被 `new_project.bat` 注入 `.gitignore`，不要动它。
-- 烧录成功但 RTT 没输出 = 99% 是 SEGGER stub 没替换，不要再改 `app_rtt_log.h`，按上文流程替换 `rtt\segger_rtt_stub.{h,c}`。
+- 烧录成功但 RTT 没输出 = 99% 是还在用 `segger_rtt_stub`（占位实现，RTT Viewer 看不到）。按上文"决定是否走真实 RTT Viewer"把官方 4 个文件放进参与编译的目录（如 `app\Rtt\`）并登记进 `.ewp`，不要再改 `app_rtt_log.h`。
 
 ## 依赖文件清单与移植
 
@@ -276,9 +283,9 @@ A: `project.env.bat` 里加 `set "IAR_OUTPUT_EXT=.hex"`，或者显式 `set "JLI
 | `03_Helper_Libraries\jlink_device_ps1\jlink_device.ps1` | `.scripts\lib\jlink_device.ps1`（可选，手工核对型号用） |
 | `01_Build_Automation\build_bat\build.bat` | `.scripts\build.bat`（flash 的镜像来源，先于 flash 跑） |
 | `06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat` | `.scripts\project.env.bat`（含 JLINK_* 示例） |
-| `05_Documentation\templates\app_rtt_log.h` | 项目内任意源目录（如 `<PROJECT_ROOT>\app\app_rtt_log.h`） |
-| `05_Documentation\templates\rtt\*` | 项目内 `rtt\`（保留 stub） |
-| `05_Documentation\templates\rtt\rtt_config.h.example` | 项目内 `rtt\rtt_config.h`（重命名掉 .example 后缀） |
+| `05_Documentation\templates\app_rtt_log.h` | 项目根 `<PROJECT_ROOT>\app_rtt_log.h`（官方 RTT 已集成时不需要） |
+| `05_Documentation\templates\rtt\*` | 项目根 `rtt\`（保留 stub；不要放 `app\rtt\`，会与 `app\Rtt\` 合并） |
+| `05_Documentation\templates\rtt\rtt_config.h.example` | 项目根 `rtt\rtt_config.h`（重命名掉 .example 后缀） |
 
 ### 一次性移植命令
 
@@ -294,11 +301,11 @@ copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Li
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\03_Helper_Libraries\jlink_result_ps1\jlink_result.ps1" .scripts\lib\jlink_result.ps1
 copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat" .scripts\project.env.bat
 
-REM 3. 拷贝项目源码侧的 RTT 模板（按实际工程布局调整目标目录）
-mkdir app\rtt 2>nul
-copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\app_rtt_log.h" app\app_rtt_log.h
-copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\*" app\rtt\
-copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\rtt_config.h.example" app\rtt\rtt_config.h
+REM 3. 拷贝项目源码侧的 RTT 模板（官方 SEGGER RTT 已集成时可跳过整段）
+mkdir rtt 2>nul
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\app_rtt_log.h" app_rtt_log.h
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\*" rtt\
+copy /Y "D:\working_file\WorkSpace\scripts\Automated_Script_Summary\05_Documentation\templates\rtt\rtt_config.h.example" rtt\rtt_config.h
 
 REM 4. 编辑 project.env.bat，加 JLINK_BIN / JLINK_DEVICE（其它字段已存在）
 notepad .scripts\project.env.bat

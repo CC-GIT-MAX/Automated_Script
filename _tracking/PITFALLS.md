@@ -919,3 +919,35 @@ set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\co
   `iar_log_check.ps1` 加退出码 3、`build.bat` 把 2 映射成失败并给 3 单独的输出分支、
   MCP 的 `gate_passed` 改成三态并加 `gate_note` 字段。
 
+## 35. RTT stub 与官方 SEGGER_RTT 并存 —— 一个项目留下两个 RTT 目录
+
+- **Symptom**: 项目里同时出现 `rtt\` 和 `app\Rtt\` 两个 RTT 目录。`app\Rtt\` 里是官方
+  `SEGGER_RTT.{c,h}` / `SEGGER_RTT_Conf.h` / `SEGGER_RTT_printf.c`（已登记进 `.ewp`、
+  编进镜像）；`rtt\` 里是 `segger_rtt_stub.{h,c}` + `rtt_config.h`，被 `.gitignore` 忽略、
+  不进 `.ewp`、没有任何源码 `#include` 它 —— 纯冗余。更隐蔽的是 `git status` 里看不到它，
+  于是这份重复代码能一直躺着，直到有人数目录才发现。
+- **Root cause**: 两条来源各自都对，叠加起来才重复：
+  1. `new_project.bat` **无条件**生成 `rtt\` stub sidecar，不管项目里是否已有官方实现；
+  2. 项目后续按手册集成官方 RTT 到 `app\Rtt\`，旧版手册还教人放进 `app\rtt\` ——
+     Windows 文件系统大小写不敏感，`app\rtt` 和 `app\Rtt` 是**同一个文件夹**。
+  放大器：未锚定的 `.gitignore` 规则 `rtt/` 会连 `app\Rtt\` 一起忽略，让官方源码进不了库
+  （`GD32A511_MCAL_Verify` 真实踩过，修法见 commit `8fdd86b`）。
+- **Prevention**:
+  - 生成前先探测官方实现：`app\*\SEGGER_RTT.h` 或 `rtt\SEGGER_RTT.h` 命中就跳过 stub
+    （`new_project.bat` 现在这么做，`--force-rtt-stub` 可强制）。
+  - `.gitignore` 路径规则**一律用 `/` 锚定仓库根**，不要写裸 `rtt/`。
+  - 官方 RTT 只放**参与编译**的目录（`app\Rtt\`、`app\Main\`），不要放被 ignore 的 `rtt\`。
+- **Safe pattern**（探测官方实现，命中即跳过 stub）:
+
+  ```bat
+  set "RTT_OFFICIAL="
+  for /d %%D in ("%PROJECT_ROOT%\app\*") do if exist "%%~fD\SEGGER_RTT.h" if not defined RTT_OFFICIAL set "RTT_OFFICIAL=%%~fD\SEGGER_RTT.h"
+  if not defined RTT_OFFICIAL if exist "%PROJECT_ROOT%\rtt\SEGGER_RTT.h" set "RTT_OFFICIAL=%PROJECT_ROOT%\rtt\SEGGER_RTT.h"
+  ```
+
+- **验证（2026-12-03 实测）**: 三个临时项目 —— 空项目仍生成 `rtt\` 三件套 +
+  `/rtt/` 忽略规则；有 `app\Rtt\SEGGER_RTT.h` 的项目打印
+  `[SKIP] Official SEGGER RTT already integrated` 且 `dir rtt` 报"找不到文件"、
+  `.gitignore` 不写 RTT 规则；加 `--force-rtt-stub` 恢复生成。另测
+  `rtt\SEGGER_RTT.h`（旧布局）同样被识别，且不会被 stub 覆盖。
+

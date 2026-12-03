@@ -2,7 +2,7 @@
 
 ## 用途
 
-引导一个新项目接入 Codex 自动化。把核心脚本（`build` / `fix_build` / `flash` / `lib/` / 报告包装 / watcher）拷到目标项目的 `.scripts\`，从示例创建一份 `project.env.bat`，拷 `AGENTS.md`，更新 `.gitignore`，以及把 RTT 模板（`app_rtt_log.h` + `rtt\*`）拷到项目根（前提是仓库里有这些模板）。
+引导一个新项目接入 Codex 自动化。把核心脚本（`build` / `fix_build` / `flash` / `lib/` / 报告包装 / watcher）拷到目标项目的 `.scripts\`，从示例创建一份 `project.env.bat`，拷 `AGENTS.md`，更新 `.gitignore`，以及把 RTT 模板（`app_rtt_log.h` + `rtt\*`）拷到项目根（前提是仓库里有这些模板，**且项目还没集成官方 SEGGER RTT**）。
 
 ## 调用方式
 
@@ -50,7 +50,7 @@ Continue? [Y,N]
 - `AGENTS.md`（项目根）— 从模板拷（如果还没有）
 - `AGENTS.md`（项目根）— **由生成器产出**（见下）
 - `.gitignore` — 更新（加 `project.env.bat` / `build_logs\` / `flash_logs\` / `.scripts\reports\` / `.scripts\backup\`）
-- `app_rtt_log.h` + `rtt\segger_rtt_stub.{h,c}` + `rtt\rtt_config.h`（仅当 `05_Documentation\templates\` 存在时）
+- `app_rtt_log.h` + `rtt\segger_rtt_stub.{h,c}` + `rtt\rtt_config.h`（仅当 `05_Documentation\templates\` 存在、**且项目里没有官方 SEGGER_RTT.h** 时；见下"RTT sidecar 的条件生成"）
 
 ## 项目身份自动探测
 
@@ -79,6 +79,19 @@ Continue? [Y,N]
 - 覆盖值**为空或路径不存在**时回退到默认（模板里默认就是空值，那是常态）。
 - 分工：**文件拷到哪** = 脚本运行目录；**分析哪棵树**（身份探测、生成 AGENTS.md、
   RTT sidecar、`.gitignore`）= 生效后的 `PROJECT_ROOT`。
+
+## RTT sidecar 的条件生成
+
+RTT sidecar（`rtt\segger_rtt_stub.{h,c}` + `rtt\rtt_config.h` + `app_rtt_log.h`）是给"还没有官方 RTT"的项目用的占位实现：它不实现 SEGGER RTT 协议，RTT Viewer 看不到内容。
+
+脚本在拷 sidecar 前先探测官方实现：
+
+1. `for /d` 扫 `<PROJECT_ROOT>\app\*`，看哪个子目录里有 `SEGGER_RTT.h`（覆盖 `app\Rtt`、`app\Main` 等常见布局）；
+2. 再看 `<PROJECT_ROOT>\rtt\SEGGER_RTT.h`（有人按旧文档把官方文件放进了 `rtt\`）。
+
+命中任意一个就打印 `[SKIP] Official SEGGER RTT already integrated: <path>`，**不生成** `rtt\`、**不生成** `app_rtt_log.h`、**不往** `.gitignore` 写 RTT 规则。需要强制生成时加 `--force-rtt-stub`。
+
+这样避免的正是 `GD32A511_MCAL_Verify` 上的事故：旧版无条件生成 `rtt\` stub，项目又把官方源码集成到 `app\Rtt\`，结果仓库里同时躺着 `rtt\`（重复、被 gitignore、不进镜像）和 `app\Rtt\`（官方、编译进镜像）两个 RTT 目录。
 
 ## AGENTS.md 是生成的，不是拷的
 
@@ -120,7 +133,7 @@ bootstrap 不再从 `05_Documentation\AGENTS_md\AGENTS.md` 拷一份空模板，
 - 脚本用 Windows `xcopy` 递归拷 `lib\`，WSL / Git Bash 不一定可用。要 bootstrap 就走 cmd 或 PowerShell。
 - **每次 bootstrap 都会重新刷新 `project.env.bat` 的 5 个派生字段。** 如果你手动改了 `PROJECT_NAME` 之类，下一次 bootstrap 会覆盖回去 —— 想保留就加 `--no-sync-env`。
 - 身份探测依赖 `Exe\` 这个目录名约定。镜像放在 `Output\` / `Bin\` 下的项目检测不到，会打 `[WARN]` 并保留示例值。
-- `rtt\` 和 `app_rtt_log.h` 现在默认写进 `.gitignore`。如果你打算把官方 SEGGER RTT 实现（替换 stub 用的）提交进仓库，需要把它们从 `.gitignore` 里去掉。
+- `rtt\` 和 `app_rtt_log.h` 只在 stub sidecar **真的生成了**时写进 `.gitignore`，而且用 `/rtt/`、`/app_rtt_log.h` 锚定仓库根。不锚定的 `rtt/` 在 Windows 大小写不敏感下会连 `app\Rtt\` 一起忽略，把官方 SEGGER 源码挡在仓库外（`GD32A511_MCAL_Verify` 踩过，见 PITFALLS）。要把官方实现提交进仓库，就直接放进参与编译的目录（如 `app\Rtt\`），不要往 `rtt\` 里塞。
 - **括号块里的 `echo` 正文不能出现未转义的 `(` / `)`。** cmd 在执行前先解析整个 `if (...) (...) else (...)` 块，未转义的括号会被当成块结构符号，触发 `. was unexpected at this time.` 之类的 parse 错误。**parse 错误会让整个 `if` 语句一行都不执行**（包括 `else` 分支），所以症状看起来跟出错的行毫无关系 —— 2026-10-27 在 `p2532_FUSA` 上就是这么表现为"前半段成功、后半段全没跑"。
   - 写法一（仓库现有风格）：`echo [OK] Refreshed ... ^(rtt_config.h was preserved^).`
   - 写法二（整段加双引号）：`echo "[OK] Refreshed ... (rtt_config.h was preserved)."`
@@ -220,7 +233,16 @@ cd C:\bootstrap-smoke
 "D:\path\to\repo\02_Template_Management\new_project_bat\new_project.bat"
 dir .scripts                                  REM 入口、helper、env 都在
 type .gitignore | findstr "project.env.bat"    REM .gitignore 行存在
-type .gitignore | findstr "rtt/"               REM RTT sidecar 被忽略
+type .gitignore | findstr "rtt/"               REM RTT sidecar 被忽略（锚定后的 /rtt/）
+dir rtt                                        REM stub 三件套在
+
+REM 2b. 官方 RTT 已集成的项目：不该再出 rtt\
+mkdir C:\bootstrap-smoke-official\app\Rtt
+echo.> C:\bootstrap-smoke-official\app\Rtt\SEGGER_RTT.h
+cd C:\bootstrap-smoke-official
+"D:\path\to\repo\02_Template_Management\new_project_bat\new_project.bat" --no-sync-env
+REM 期望：控制台出现 [SKIP] Official SEGGER RTT already integrated
+REM 期望：dir rtt 报"找不到文件"，dir app_rtt_log.h 同样不存在
 ```
 
 REM 3. 身份探测确实生效（在一个真实项目里跑）

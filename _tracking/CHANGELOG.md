@@ -2,6 +2,39 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-03 -- new_project.bat 不再生成重复的 rtt\ stub（RTT sidecar 条件生成）
+
+**Context**: `GD32A511_MCAL_Verify` 里同时躺着 `rtt\`（`segger_rtt_stub.{h,c}` +
+`rtt_config.h`，被 gitignore、没进 `.ewp`、无源码引用）和 `app\Rtt\`（官方 SEGGER RTT 4 个
+文件，已登记进 `.ewp`、编进镜像）。`rtt\` 是 `new_project.bat` 无条件生成的 sidecar，
+`app\Rtt\` 是后来按手册手动集成的官方实现 —— 两条来源各自都对，叠加即重复。
+顺带确认：`mcp-automation-stack` 只读 `.scripts\project.env.bat` 并执行 `.scripts\*.bat`，
+不生成任何目录，不是这两个目录的来源。
+
+**What changed**:
+
+- `02_Template_Management/new_project_bat/new_project.bat`:
+  - 生成 RTT sidecar 前先探测官方实现：`for /d` 扫 `app\*\SEGGER_RTT.h`，再查
+    `rtt\SEGGER_RTT.h`；命中就打印 `[SKIP] Official SEGGER RTT already integrated: <path>`，
+    跳过 `rtt\` 与 `app_rtt_log.h`。新增 `--force-rtt-stub` 覆盖该行为。
+  - `.gitignore` 的 RTT 规则改为**仅在实际生成 sidecar 时**写入，且用 `/rtt/`、
+    `/app_rtt_log.h` 锚定仓库根 —— 裸 `rtt/` 在 Windows 大小写不敏感下会连 `app\Rtt\`
+    一起忽略，把官方源码挡在仓库外。
+- `05_Documentation/operation_guides/11-flash.md`:
+  - 删掉"把官方 `SEGGER_RTT.h`/`.c` 放进 `rtt\` 覆盖 stub"这条错误指引，改成放进
+    **参与编译**的目录（如 `app\Rtt\`）+ `.ewp` 登记 + include path，并写明不要与 `rtt\` 并存。
+  - 部署表和"一次性移植命令"统一到项目根 `rtt\`，明确禁止 `app\rtt\`（会与 `app\Rtt\` 合并）。
+- `05_Documentation/templates/AGENTS.md`、`02_Template_Management/new_project_bat/AGENTS.md`：
+  同步判据、`--force-rtt-stub` 与 `.gitignore` 锚定规则，并加烟囱测试步骤。
+- `_tracking/PITFALLS.md`：新增 entry 35，记录"stub 与官方 RTT 并存"的成因与防法。
+
+**验证**:
+
+- 三个临时项目实测：空项目生成 `rtt\` 三件套 + `/rtt/` 规则；含 `app\Rtt\SEGGER_RTT.h`
+  的项目打印 `[SKIP]`、不生成 `rtt\` / `app_rtt_log.h`、`.gitignore` 不写 RTT 规则；
+  加 `--force-rtt-stub` 恢复正常生成。
+- 另测 `rtt\SEGGER_RTT.h`（旧布局）同样被识别，且不会被 stub 覆盖。
+
 ## 2026-10-29 -- agent 集成：脚本栈变成 agent 可自主调用的工具（skill 路由 + 薄 MCP 壳）
 
 **Context**: 用户想让 Codex、Claude Code（本机两者都跑 MiniMax-M3）在收到自然语言需求时

@@ -7,6 +7,9 @@ REM  Usage (run from the target project root):
 REM      D:\path\to\Automated_Script_Summary\02_Template_Management\new_project_bat\new_project.bat
 REM      new_project.bat --private    REM keep .scripts\ and the generated
 REM                                    REM AGENTS.md local (never committed)
+REM      new_project.bat --force-rtt-stub
+REM                                    REM install the rtt\ stub side-car even
+REM                                    REM when official SEGGER RTT is found
 REM ============================================================
 
 setlocal
@@ -18,6 +21,7 @@ set "SCRIPTS_DIR=%PROJECT_ROOT%\.scripts"
 set "EXIT_CODE=0"
 set "SYNC_ENV=1"
 set "PRIVATE=0"
+set "FORCE_STUB=0"
 
 REM ---- Argument parsing (%~dp0 is already cached above) ----
 REM A for loop over %* is used instead of a shift/goto loop: a goto whose
@@ -26,6 +30,7 @@ REM See PITFALLS 23.
 for %%A in (%*) do (
     if /i "%%~A"=="--no-sync-env" set "SYNC_ENV=0"
     if /i "%%~A"=="--private" set "PRIVATE=1"
+    if /i "%%~A"=="--force-rtt-stub" set "FORCE_STUB=1"
 )
 
 set "BUILD_SRC=%REPO_ROOT%\01_Build_Automation\build_bat\build.bat"
@@ -136,27 +141,48 @@ if "%SYNC_ENV%"=="1" (
 REM ---- Generate the project AGENTS.md (facts from env + IAR project + tree) ----
 powershell -NoProfile -ExecutionPolicy Bypass -File "%GENERATE_SRC%" -ProjectRoot "%_TREE_ROOT%" -EnvFile "%SCRIPTS_DIR%\project.env.bat" -OutputFile "%_TREE_ROOT%\AGENTS.md"
 
-REM ---- RTT sidecar (optional, recommended) ----
+REM ---- RTT side-car (optional, recommended for stub-only projects) ----
+REM   The side-car (rtt\segger_rtt_stub.{h,c} + rtt\rtt_config.h + .\app_rtt_log.h)
+REM   is a host-build fallback: segger_rtt_stub does NOT implement the SEGGER RTT
+REM   protocol, so J-Link RTT Viewer shows nothing until the official
+REM   SEGGER_RTT.{h,c} are compiled in.
+REM   A project that ALREADY integrates the official SEGGER_RTT.h in a compiled
+REM   directory must not get the stub on top of it: that is how one project ended
+REM   up with two RTT folders -- rtt\ (stub, unused, git-ignored) next to app\Rtt\
+REM   (official, compiled into the image). Official presence is detected by
+REM   SEGGER_RTT.h under app\* or inside rtt\ itself. --force-rtt-stub overrides.
 set "RTT_DIR=%PROJECT_ROOT%\rtt"
 set "RTT_CONFIG_DST=%RTT_DIR%\rtt_config.h"
+set "RTT_SIDECAR=0"
+set "RTT_OFFICIAL="
+for /d %%D in ("%PROJECT_ROOT%\app\*") do if exist "%%~fD\SEGGER_RTT.h" if not defined RTT_OFFICIAL set "RTT_OFFICIAL=%%~fD\SEGGER_RTT.h"
+if not defined RTT_OFFICIAL if exist "%RTT_DIR%\SEGGER_RTT.h" set "RTT_OFFICIAL=%RTT_DIR%\SEGGER_RTT.h"
+
+if defined RTT_OFFICIAL if "%FORCE_STUB%"=="0" (
+    echo [SKIP] Official SEGGER RTT already integrated: %RTT_OFFICIAL%
+    echo        No rtt\ stub side-car and no .\app_rtt_log.h were added.
+    echo        Project code can call SEGGER_RTT_printf on channel 0 directly.
+    goto :GITIGNORE_BLOCK
+)
+
 if exist "%APP_RTT_LOG_SRC%" if exist "%RTT_HEADER_SRC%" if exist "%RTT_STUB_SRC%" if exist "%RTT_CONFIG_SRC%" (
     if not exist "%RTT_DIR%" mkdir "%RTT_DIR%"
     copy /Y "%APP_RTT_LOG_SRC%" "%PROJECT_ROOT%\app_rtt_log.h" > nul
     copy /Y "%RTT_HEADER_SRC%" "%RTT_DIR%\segger_rtt_stub.h" > nul
     copy /Y "%RTT_STUB_SRC%" "%RTT_DIR%\segger_rtt_stub.c" > nul
+    set "RTT_SIDECAR=1"
     if not exist "%RTT_CONFIG_DST%" (
         copy /Y "%RTT_CONFIG_SRC%" "%RTT_CONFIG_DST%" > nul
         echo [OK] Copied RTT sidecar to .\rtt\ and .\app_rtt_log.h
     ) else (
         echo [SKIP] Existing .\rtt\rtt_config.h was preserved.
-        copy /Y "%APP_RTT_LOG_SRC%" "%PROJECT_ROOT%\app_rtt_log.h" > nul
-        copy /Y "%RTT_HEADER_SRC%" "%RTT_DIR%\segger_rtt_stub.h" > nul
-        copy /Y "%RTT_STUB_SRC%" "%RTT_DIR%\segger_rtt_stub.c" > nul
         echo [OK] Refreshed RTT stub + API header ^(rtt_config.h was preserved^).
     )
 ) else (
     echo [WARN] RTT templates not found under %REPO_ROOT%\05_Documentation\templates -- skipping RTT bootstrap.
 )
+
+:GITIGNORE_BLOCK
 
 set "GITIGNORE=%PROJECT_ROOT%\.gitignore"
 if not exist "%GITIGNORE%" type nul > "%GITIGNORE%"
@@ -170,10 +196,17 @@ findstr /X /C:".scripts/reports/" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo .scripts/reports/>> "%GITIGNORE%"
 findstr /X /C:".scripts/backup/" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo .scripts/backup/>> "%GITIGNORE%"
-findstr /X /C:"rtt/" "%GITIGNORE%" > nul 2>&1
-if errorlevel 1 echo rtt/>> "%GITIGNORE%"
-findstr /X /C:"app_rtt_log.h" "%GITIGNORE%" > nul 2>&1
-if errorlevel 1 echo app_rtt_log.h>> "%GITIGNORE%"
+REM   RTT side-car only: when it was not installed there is nothing to ignore,
+REM   and a bare rtt/ would hide a real app\Rtt\ on Windows (core.ignorecase).
+REM   The leading "/" anchors both rules at the repository root for the same
+REM   reason -- an unanchored rtt/ also matched app\Rtt\ and kept the official
+REM   SEGGER sources out of the repository.
+if "%RTT_SIDECAR%"=="1" (
+    findstr /X /C:"/rtt/" "%GITIGNORE%" > nul 2>&1
+    if errorlevel 1 echo /rtt/>> "%GITIGNORE%"
+    findstr /X /C:"/app_rtt_log.h" "%GITIGNORE%" > nul 2>&1
+    if errorlevel 1 echo /app_rtt_log.h>> "%GITIGNORE%"
+)
 findstr /X /C:"logs/" "%GITIGNORE%" > nul 2>&1
 if errorlevel 1 echo logs/>> "%GITIGNORE%"
 echo [OK] Runtime output entries are present in .gitignore.

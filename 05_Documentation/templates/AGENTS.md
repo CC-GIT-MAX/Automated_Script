@@ -18,12 +18,14 @@
 3. 任何 `RTT_LOG_*` 宏被调之前，先在 `main()` 里调一次 `app_rtt_log_init()`。
 4. stub 的输出可以用 `segger_rtt_stub_read()` 读出（单元测试便利）。官方实现忽略这个钩子，输出走 RTT Viewer。
 5. 切到真实 RTT Viewer = 集成官方 SEGGER_RTT（4 个文件）。**不是**把文件丢进 `rtt\` 就完事 —— `rtt\` 是生成物目录，默认不参与编译。正确顺序见 `rtt/segger_rtt_stub.h` 顶部的 "Replacement procedure"：
-   1. 官方 4 个文件放进**参与编译的源码目录**；
+   1. 官方 4 个文件放进**参与编译的源码目录**（例如 `app\Rtt\`）；
    2. 在 `.ewp` 里登记 `<file>` 条目；
    3. 把该目录加进 include path，让 `#include "SEGGER_RTT.h"` 能解析；
    4. **不要**让 stub 同时参与编译（`SEGGER_RTT_Init` / `SEGGER_RTT_printf` 会重复定义）。
 
    集成完成后，项目代码直接用官方 API（`SEGGER_RTT_printf(0, ...)`）。`RTT_LOG_*` 宏那套需要额外写一个 `app_rtt_log_init/lock/unlock` 的适配层，放在**参与编译**的目录里，否则新 clone 下来链接不过。
+
+6. `new_project.bat` 检测到官方 RTT 时**不再**生成 stub sidecar：它先查 `app\*\SEGGER_RTT.h` 和 `rtt\SEGGER_RTT.h`，命中就跳过 `rtt\` 和 `app_rtt_log.h`，并打印 `[SKIP] Official SEGGER RTT already integrated`。需要 stub 时显式加 `--force-rtt-stub`。这样不会再出现 `rtt\`（stub，未编译）与 `app\Rtt\`（官方，进镜像）并存的重复目录。
 
 ## 何时更新这些模板
 
