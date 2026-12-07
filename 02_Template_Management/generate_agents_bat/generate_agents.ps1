@@ -290,9 +290,11 @@ if ($styleStandard -eq "") { $styleStandard = 'c-coding-style' }
 $codeStyleRules = @()
 $codeStyleRules += ('- **新写 / 改 `.c` / `.h` 之前，先用 `{0}` 技能**。' -f $styleStandard)
 if ($skillPath -ne "") {
-    $codeStyleRules += ('  技能文件：`{0}`' -f $skillPath)
+    # 不写死本机绝对路径：AGENTS.md 可能入库共享，各人的 skill 目录不同。
+    # 按技能名调用即可，Agent 会在自己的宿主里解析。
+    $codeStyleRules += ('  按技能名 `{0}` 调用。各宿主 skill 目录不同：Codex `~/.codex/skills/`、MiniMax Code `~/.minimax/skills/`、Claude CLI `%CLAUDE_CONFIG_DIR%\skills\`。' -f $styleStandard)
 } else {
-    $codeStyleRules += '  （没在本机找到技能文件，按技能名调用即可）'
+    $codeStyleRules += ('  按技能名 `{0}` 调用即可。' -f $styleStandard)
 }
 $codeStyleRules += '  它是一套**硬规则集**：命名、布局、控制流、宏、内存安全、并发、Doxygen 注释。' +
     '违反是 bug，不是风格偏好 —— 不要用 "风格原因" 解释掉。'
@@ -326,15 +328,62 @@ function Get-DemotedContent {
 
 $importBlocks = ""
 $importList = Get-EnvValue 'AGENTS_IMPORTS' ""
-if ($importList -ne "") {
-    foreach ($item in ($importList -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })) {
-        if (-not (Test-Path -LiteralPath $item)) {
+
+# ---- shared import list (committed with the repo) ---------------------------
+# .scripts\agents.imports.txt lives in the repository and is shared by the team.
+# One path per line, relative to the project root, '#' starts a comment.
+# This is where team-shared documents belong: the machine-local
+# project.env.bat is git-ignored, so a new clone would otherwise lose them.
+$sharedImportsFile = Join-Path $ProjectRoot '.scripts\agents.imports.txt'
+$sharedImports = ""
+if (Test-Path -LiteralPath $sharedImportsFile) {
+    $sharedImports = (@(Get-Content -LiteralPath $sharedImportsFile -Encoding UTF8 |
+        ForEach-Object { ($_ -split '#')[0].Trim() } |
+        Where-Object { $_ -ne '' }) -join ';')
+    Write-Output ("[INFO] Shared import list: " + $sharedImportsFile)
+}
+
+# Merge both sources, keep the order, drop duplicates.
+# Origin is kept so the generated file can tell the reader which imports are
+# team-shared (valid on every machine) and which are this machine's own.
+$allImports = New-Object System.Collections.Generic.List[object]
+foreach ($pair in @(@{ Text = $importList; Origin = 'env' }, @{ Text = $sharedImports; Origin = 'shared' })) {
+    if (-not $pair.Text) { continue }
+    foreach ($i in ($pair.Text -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })) {
+        $exists = $false
+        foreach ($e in $allImports) { if ($e.Path -eq $i) { $exists = $true; break } }
+        if (-not $exists) { $allImports.Add([pscustomobject]@{ Path = $i; Origin = $pair.Origin }) }
+    }
+}
+
+if ($allImports.Count -gt 0) {
+    foreach ($entry in $allImports) {
+        $item = $entry.Path
+        # A relative path is resolved against the project root, so it stays valid
+        # on every machine. The heading keeps the ORIGINAL spelling: after commit
+        # a teammate sees a repo-relative path, not this machine's absolute one.
+        $resolved = $item
+        if (-not [System.IO.Path]::IsPathRooted($item)) {
+            $resolved = Join-Path $ProjectRoot $item
+        }
+        if (-not (Test-Path -LiteralPath $resolved)) {
             Write-Output ("[WARN] Import document not found, skipped: " + $item)
             continue
         }
-        $raw = $latin1.GetString([System.IO.File]::ReadAllBytes($item))
-        try { $raw = [System.IO.File]::ReadAllText($item) } catch { }
-        $importBlocks += "`n## 导入文档：$item`n`n> 由 ``project.env.bat`` 的 ``AGENTS_IMPORTS`` 指定，生成时内联。`n`n" + (Get-DemotedContent $raw)
+        $raw = $latin1.GetString([System.IO.File]::ReadAllBytes($resolved))
+        try { $raw = [System.IO.File]::ReadAllText($resolved) } catch { }
+        if ($entry.Origin -eq 'shared') {
+            $originNote = '> 由 ``.scripts\agents.imports.txt`` 指定 —— **团队共享**，随仓库入库，各机器路径一致。'
+        } else {
+            $originNote = '> 由 ``project.env.bat`` 的 ``AGENTS_IMPORTS`` 指定 —— **本机私有配置**（该文件已被 gitignore）。'
+        }
+        # 绝对路径只写文件名：AGENTS.md 可能入库共享，写死本机路径会让别人看到
+        # 悬空引用。相对路径原样保留，方便点击跳转。
+        $displayPath = $item
+        if ([System.IO.Path]::IsPathRooted($item)) {
+            $displayPath = Split-Path $item -Leaf
+        }
+        $importBlocks += "`n## 导入文档：$displayPath`n`n$originNote`n`n" + (Get-DemotedContent $raw)
     }
 }
 
