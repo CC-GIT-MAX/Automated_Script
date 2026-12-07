@@ -38,9 +38,15 @@ $ProjectRoot = (Resolve-Path -LiteralPath $ProjectRoot).Path.TrimEnd('\')
 
 if ($EnvFile -eq "") { $EnvFile = Join-Path $ProjectRoot '.scripts\project.env.bat' }
 if ($OutputFile -eq "") { $OutputFile = Join-Path $ProjectRoot 'AGENTS.md' }
-if (-not (Test-Path -LiteralPath $EnvFile)) {
-    Write-Output "[ERROR] Env file not found: $EnvFile"
-    exit 1
+
+# project.env.bat 是**本机私有**的（被 gitignore），新克隆的仓库里没有它。
+# 缺它不是致命错误：团队共享的 .scripts\agents.imports.txt 本身就足以生成
+# AGENTS.md，本机字段留空即可。要是这里直接 exit 1，别人克隆仓库后根本
+# 生成不了 AGENTS.md，"AGENTS.md 可以入库共享"这个前提就断了。
+$envFileExists = Test-Path -LiteralPath $EnvFile
+if (-not $envFileExists) {
+    Write-Output ("[WARN] project.env.bat not found: " + $EnvFile +
+        " -- generating from the shared import list only (.scripts\agents.imports.txt); machine-local fields stay empty.")
 }
 if (-not (Test-Path -LiteralPath $TemplateFile)) {
     Write-Output "[ERROR] Template not found: $TemplateFile"
@@ -52,29 +58,33 @@ if (-not (Test-Path -LiteralPath $TemplateFile)) {
 # ------------------------------------------------------------
 $envMap = @{}
 $latin1 = [System.Text.Encoding]::GetEncoding(28591)
-$envBytes = [System.IO.File]::ReadAllBytes($EnvFile)
-$envText = [System.Text.Encoding]::UTF8.GetString($envBytes)
+$envText = ''
 
-# cmd mis-parses a UTF-8 batch file whose line endings are LF when a "set"
-# value contains non-ASCII text -- it starts executing comment fragments.
-# Normalize such a file to CRLF (byte-preserving) and say so.
-$hasNonAscii = $false
-foreach ($b in $envBytes) {
-    if ($b -gt 0x7F) { $hasNonAscii = $true; break }
-}
-$hasBareLf = $false
-for ($i = 0; $i -lt $envBytes.Length; $i++) {
-    if ($envBytes[$i] -eq 10 -and ($i -eq 0 -or $envBytes[$i - 1] -ne 13)) { $hasBareLf = $true; break }
-}
-if ($hasNonAscii -and $hasBareLf) {
-    # Byte-wise: adding the missing CR must not re-encode the non-ASCII bytes.
-    $ms = New-Object System.IO.MemoryStream
-    for ($i = 0; $i -lt $envBytes.Length; $i++) {
-        if ($envBytes[$i] -eq 10 -and ($i -eq 0 -or $envBytes[$i - 1] -ne 13)) { $ms.WriteByte(13) }
-        $ms.WriteByte($envBytes[$i])
+if ($envFileExists) {
+    $envBytes = [System.IO.File]::ReadAllBytes($EnvFile)
+    $envText = [System.Text.Encoding]::UTF8.GetString($envBytes)
+
+    # cmd mis-parses a UTF-8 batch file whose line endings are LF when a "set"
+    # value contains non-ASCII text -- it starts executing comment fragments.
+    # Normalize such a file to CRLF (byte-preserving) and say so.
+    $hasNonAscii = $false
+    foreach ($b in $envBytes) {
+        if ($b -gt 0x7F) { $hasNonAscii = $true; break }
     }
-    [System.IO.File]::WriteAllBytes($EnvFile, $ms.ToArray())
-    Write-Output "[WARN] project.env.bat has non-ASCII text and LF line endings -- converted it to CRLF (cmd mis-parses the LF form)."
+    $hasBareLf = $false
+    for ($i = 0; $i -lt $envBytes.Length; $i++) {
+        if ($envBytes[$i] -eq 10 -and ($i -eq 0 -or $envBytes[$i - 1] -ne 13)) { $hasBareLf = $true; break }
+    }
+    if ($hasNonAscii -and $hasBareLf) {
+        # Byte-wise: adding the missing CR must not re-encode the non-ASCII bytes.
+        $ms = New-Object System.IO.MemoryStream
+        for ($i = 0; $i -lt $envBytes.Length; $i++) {
+            if ($envBytes[$i] -eq 10 -and ($i -eq 0 -or $envBytes[$i - 1] -ne 13)) { $ms.WriteByte(13) }
+            $ms.WriteByte($envBytes[$i])
+        }
+        [System.IO.File]::WriteAllBytes($EnvFile, $ms.ToArray())
+        Write-Output "[WARN] project.env.bat has non-ASCII text and LF line endings -- converted it to CRLF (cmd mis-parses the LF form)."
+    }
 }
 
 # Two details matter here:
@@ -83,6 +93,8 @@ if ($hasNonAscii -and $hasBareLf) {
 #    out as "<KEY>=<value prefix>";
 #  - the trailing \r? matters, .NET's multiline $ does not match before a CR,
 #    so a CRLF env file would silently parse as "no fields at all".
+# $envText 为空串（没有 project.env.bat）时这里匹配不到任何东西，$envMap 保持为空，
+# 后面的 Get-EnvValue 会逐个落到默认值上。
 foreach ($m in [regex]::Matches($envText, '(?m)^[ \t]*set[ \t]+"([A-Za-z_][A-Za-z0-9_]*)=([^"\r\n]*)"[ \t]*\r?$')) {
     $envMap[$m.Groups[1].Value.Trim()] = $m.Groups[2].Value.Trim()
 }
@@ -144,26 +156,78 @@ if ($ewpPath -ne "") {
 $skipDirs = @('.git', '.scripts', 'build_logs', 'flash_logs', 'reports', 'backup', 'rtt', 'node_modules', 'dist', 'build', '__pycache__', '.vs', '.idea')
 $buildOutputPattern = '(?i)[\\/](EWARM[\\/](FLASH|settings|Obj|List|Debug|Release|Output))[\\/]'
 
+# 统计基准：**优先用 git 跟踪的文件**（git ls-files）。
+# 为什么不用文件系统扫描：扫本地会把构建产物也算进去（OUTPUT/、logs/、
+# CMake/IAR/build/），那些数量每台机器、每个构建状态都不一样 —— AGENTS.md
+# 因此没法入库共享给别人。非 git 目录才回退到文件系统扫描。
+# core.quotePath=false：默认会把中文文件名转义成八进制，扩展名统计会错。
+$trackedFiles = @()
+$useGit = $false
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $raw = @(& git -c core.quotePath=false -C $ProjectRoot ls-files 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $raw.Count -gt 0) {
+        $trackedFiles = @($raw | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+        $useGit = ($trackedFiles.Count -gt 0)
+    }
+}
+
 $dirRows = @()
-foreach ($d in (Get-ChildItem -Path $ProjectRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
-    if ($skipDirs -contains $d.Name.ToLower()) { continue }
-    $all = @(Get-ChildItem -Path $d.FullName -Recurse -File -ErrorAction SilentlyContinue |
-             Where-Object { $_.FullName -notmatch $buildOutputPattern })
-    $code = @($all | Where-Object { $_.Extension -match '^\.(c|h|cpp|hpp|s|asm)$' })
-    $exts = ($code | Group-Object Extension | Sort-Object Count -Descending | Select-Object -First 3 | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', '
-    $dirRows += [pscustomobject]@{
-        Name = $d.Name
-        Total = $all.Count
-        Code = $code.Count
-        Exts = $exts
+if ($useGit) {
+    # 只统计受版本控制的文件，按顶层目录分组。
+    # 这里不再套 $skipDirs / $buildOutputPattern：那两个过滤器是给"扫本地文件
+    # 系统"用的（挡构建产物、挡本机配置）。进了 git 索引的就是工程的一部分，
+    # 同一份 clone 在任何机器上必须得到同一张表 —— 否则 AGENTS.md 入不了库。
+    $byTop = @{}
+    foreach ($rel in $trackedFiles) {
+        $idx = $rel.IndexOf('/')
+        if ($idx -le 0) { continue }        # 根目录下的文件不属于任何目录
+        $top = $rel.Substring(0, $idx)
+        if (-not $byTop.ContainsKey($top)) { $byTop[$top] = [System.Collections.Generic.List[string]]::new() }
+        $byTop[$top].Add($rel)
+    }
+    foreach ($top in ($byTop.Keys | Sort-Object)) {
+        $all = @($byTop[$top])
+        $code = @($all | Where-Object { [System.IO.Path]::GetExtension($_) -match '^\.(c|h|cpp|hpp|s|asm)$' })
+        $exts = ($code | ForEach-Object { [System.IO.Path]::GetExtension($_) } |
+                 Group-Object | Sort-Object Count -Descending | Select-Object -First 3 |
+                 ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', '
+        $dirRows += [pscustomobject]@{
+            Name = $top
+            Total = $all.Count
+            Code = $code.Count
+            Exts = $exts
+        }
+    }
+} else {
+    # 回退：扫本地文件系统（非 git 目录）
+    foreach ($d in (Get-ChildItem -Path $ProjectRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if ($skipDirs -contains $d.Name.ToLower()) { continue }
+        $all = @(Get-ChildItem -Path $d.FullName -Recurse -File -ErrorAction SilentlyContinue |
+                 Where-Object { $_.FullName -notmatch $buildOutputPattern })
+        $code = @($all | Where-Object { $_.Extension -match '^\.(c|h|cpp|hpp|s|asm)$' })
+        $exts = ($code | Group-Object Extension | Sort-Object Count -Descending | Select-Object -First 3 | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', '
+        $dirRows += [pscustomobject]@{
+            Name = $d.Name
+            Total = $all.Count
+            Code = $code.Count
+            Exts = $exts
+        }
     }
 }
 
 $entryNames = @('main.c', 'main.cpp', 'main.h', 'app_main.c', 'startup.c')
-$entryPoints = @(Get-ChildItem -Path $ProjectRoot -Recurse -File -ErrorAction SilentlyContinue |
-    Where-Object { $entryNames -contains $_.Name.ToLower() } |
-    ForEach-Object { $_.FullName.Substring($ProjectRoot.Length + 1).Replace('\', '/') } |
-    Sort-Object -Unique)
+if ($useGit) {
+    # 入口点也只认受版本控制的文件：构建产物里的 main.c（如
+    # CMake/IAR/build/CMakeFiles/ShowIncludes/main.c）不是工程入口
+    $entryPoints = @($trackedFiles |
+        Where-Object { $entryNames -contains [System.IO.Path]::GetFileName($_).ToLower() } |
+        Sort-Object -Unique)
+} else {
+    $entryPoints = @(Get-ChildItem -Path $ProjectRoot -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $entryNames -contains $_.Name.ToLower() } |
+        ForEach-Object { $_.FullName.Substring($ProjectRoot.Length + 1).Replace('\', '/') } |
+        Sort-Object -Unique)
+}
 
 # ------------------------------------------------------------
 #  4. render the markdown
@@ -205,11 +269,24 @@ if ($groupRows.Count -gt 0) {
 }
 
 # ---- RTT integration detection -----------------------------------------
-$rttHeader = @(Get-ChildItem -Path $ProjectRoot -Recurse -File -Filter 'SEGGER_RTT.h' -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notmatch $buildOutputPattern })
+# 同样优先用 git 跟踪的文件：RTT 源码必须入库（.gitignore 已明确不忽略 app/Rtt/），
+# 扫文件系统会受构建产物影响，不同机器结果可能不同。
+$rttDir = ''
+if ($useGit) {
+    $hit = @($trackedFiles | Where-Object { [System.IO.Path]::GetFileName($_) -eq 'SEGGER_RTT.h' })
+    if ($hit.Count -gt 0) {
+        $rp = ($hit[0] -replace '\\', '/')
+        $rttDir = $rp.Substring(0, $rp.LastIndexOf('/'))
+    }
+} else {
+    $rttHeader = @(Get-ChildItem -Path $ProjectRoot -Recurse -File -Filter 'SEGGER_RTT.h' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch $buildOutputPattern })
+    if ($rttHeader.Count -gt 0) {
+        $rttDir = $rttHeader[0].DirectoryName.Substring($ProjectRoot.Length + 1).Replace('\', '/')
+    }
+}
 $rttSection = ""
-if ($rttHeader.Count -gt 0) {
-    $rttDir = $rttHeader[0].DirectoryName.Substring($ProjectRoot.Length + 1).Replace('\', '/')
+if ($rttDir -ne '') {
     $inEwp = $false
     if ($ewpPath -ne "") {
         foreach ($g in $groupRows) {

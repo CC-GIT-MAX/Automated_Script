@@ -10,6 +10,19 @@
 | `.scripts\project.env.bat` 的其它字段 + IAR `.ewp` | 项目代号、MCU、IAR 路径、Configuration、J-Link 设备、Defined Symbols、包含路径、链接脚本、IAR 版本、工程分组 | 自动 |
 | 源码目录树 | 目录结构表、源码层分布、入口点、是否已集成 SEGGER RTT | 自动 |
 
+> **统计基准 = `git ls-files`（只算受版本控制的文件）**，不是扫本地文件系统。
+> 扫文件系统会把 `OUTPUT/`、`logs/`、`CMake\IAR\build\` 这类构建产物算进去，
+> 数量每台机器、每个构建状态都不一样 —— 生成物因此没法入库共享。
+> 非 git 目录自动回退到文件系统扫描。
+>
+> 入口点和 RTT 检测也只认受控文件：构建产物里的 `main.c` 不是工程入口。
+
+> **`AGENTS.md` 是本机生成物，建议不入库。**
+> 它内联的文档快照随本机的导入清单变化，入库后必然与仓库状态脱节。
+> 别人 clone 后跑一次 `.scripts\generate_agents.bat` 就能重新生成
+> （缺 `project.env.bat` 也能生成，只用仓库内的 `agents.imports.txt`）。
+> 要入库的话，在 `.gitignore` 里加一行 `/AGENTS.md`。
+
 生成结果里有三段标注 `<!-- FILL:MODEL -->` 的内容（代码风格、架构与数据流、测试与验证），
 需要模型读代码后填。跑 `--codex` 会自动把 `agents_fill_prompt.md` 交给 `codex exec`。
 
@@ -110,9 +123,8 @@ stdout 是纯 ASCII 的状态行：
 
 ## 已知问题
 
-- 目录树扫描**包含 IAR 的构建输出**（`EWARM\FLASH`、`EWARM\Obj`、`EWARM\List`、`EWARM\settings`），
-  已经在计数时排除，但 `EWARM` 那一行仍然会出现（只剩 `.ewp` / `.eww` 等几个文件）。这是有意的：
-  让读者知道 IAR 工程在哪。
+- 目录结构表按 `git ls-files` 统计，所以**未入库的文件不会出现**（新加的文件要先 `git add`）。
+  `EWARM` 那一行只统计 `.ewp` / `.eww` 等入库文件，`EWARM\settings\` 整个被 `.gitignore` 排除。
 - `.ewp` 里的 group 是**嵌套**的，本脚本按"每个 group 的直接文件数"统计并按顶层源码目录聚合。
   嵌套 group 的文件名会归到它的父 group 路径上。
 - `--codex` 模式把整个提示词作为 argv 传给 `codex exec`。提示词很长时可能撞上 Windows
