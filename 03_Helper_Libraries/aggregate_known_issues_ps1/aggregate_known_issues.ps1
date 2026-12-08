@@ -30,15 +30,15 @@
     pwsh -NoProfile -File .\aggregate_known_issues.ps1
 
     带参数：
-      -WorkspaceRoot <工作区根>                工作区根（默认取本脚本上溯四级）
+      -WorkspaceRoot <工作区根>                工作区根（默认自动向上探测含 Project\ 与 shared\ 的祖先目录）
       -Chip GD32A511                           芯片名，决定输出目录名
       -OutputDir <目录>                        覆盖输出目录
       -Quiet                                   只输出错误
 
     【前置条件】
     1. PowerShell 7+（PS 5.1 亦可运行）
-    2. 工程内已存在 <工程>\docs\KNOWN_ISSUES.md，格式与规则见
-       工作区根目录的 docs\KNOWN_ISSUES_TEMPLATE.md
+    2. 工程内已存在 <工程根>\docs\KNOWN_ISSUES.md，格式与规则见
+       本仓 docs\KNOWN_ISSUES_FORMAT.md
     3. 源文件用 UTF-8 编码（脚本按 UTF-8 读，兼容 UTF-8 BOM）
 
     【输出与结果判断】
@@ -74,9 +74,31 @@ function Write-Warn([string]$Text) { Write-Host "[WARN] $Text" -ForegroundColor 
 function Write-Ok([string]$Text)   { Write-Host "[OK]   $Text" -ForegroundColor Green }
 
 # --- 工作区根 --------------------------------------------------------------
+# 工作区根 = 同时含 Project\ 与 shared\ 两个子目录的祖先目录。
+# 为什么不用"固定上溯 N 级"：脚本仓本身可能被 clone 到任意位置，
+# 层级数只在本机 scripts\Automated_Script_Summary\ 布局下成立；
+# 独立 clone 时上溯会落到 clone 的上级目录，既扫不到源文件，
+# 又会在错误位置创建输出目录树。改成按标记目录探测，与实际布局无关。
+function Find-WorkspaceRoot([string]$StartDir) {
+    $dirInfo = New-Object System.IO.DirectoryInfo((Resolve-Path -LiteralPath $StartDir).Path)
+    while ($dirInfo -ne $null) {
+        $dir = $dirInfo.FullName.TrimEnd('\')
+        $hasProject = Test-Path -LiteralPath (Join-Path $dir 'Project') -PathType Container
+        $hasShared  = Test-Path -LiteralPath (Join-Path $dir 'shared')  -PathType Container
+        if ($hasProject -and $hasShared) { return $dir }
+        # DirectoryInfo.Parent 在盘根（C:\）返回 null —— 这里就是探测的终点
+        $dirInfo = $dirInfo.Parent
+    }
+    return ""
+}
+
 if ($WorkspaceRoot -eq "") {
-    # 本脚本位于 <workspace>\scripts\Automated_Script_Summary\03_Helper_Libraries\<name>\
-    $WorkspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..\..\..")).Path
+    $WorkspaceRoot = Find-WorkspaceRoot $PSScriptRoot
+    if ([string]::IsNullOrEmpty($WorkspaceRoot)) {
+        Write-Host "[ERROR] 未找到工作区根（向上找不到同时含 Project\ 与 shared\ 的祖先目录）。" -ForegroundColor Red
+        Write-Host "        请用 -WorkspaceRoot <工作区根路径> 显式指定。" -ForegroundColor Red
+        exit 1
+    }
 }
 $WorkspaceRoot = (Resolve-Path -LiteralPath $WorkspaceRoot).Path.TrimEnd('\')
 if ($OutputDir -eq "") { $OutputDir = Join-Path $WorkspaceRoot "shared\chips\$Chip" }
@@ -553,17 +575,17 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine()
 [void]$sb.AppendLine("> **这是生成物，不要手工编辑。**")
 [void]$sb.AppendLine("> 真源：各工程 ``docs\KNOWN_ISSUES.md``。改完真源后重跑：")
-[void]$sb.AppendLine("> ``pwsh -NoProfile -File scripts\Automated_Script_Summary\03_Helper_Libraries\aggregate_known_issues_ps1\aggregate_known_issues.ps1``")
-[void]$sb.AppendLine("> 聚合规则与条目模板见 ``docs\KNOWN_ISSUES_TEMPLATE.md``。")
+[void]$sb.AppendLine("> ``pwsh -NoProfile -File <脚本仓>\03_Helper_Libraries\aggregate_known_issues_ps1\aggregate_known_issues.ps1``")
+[void]$sb.AppendLine("> 聚合规则与条目模板见脚本仓 ``CC-GIT-MAX/Automated_Script`` 的 ``docs/KNOWN_ISSUES_FORMAT.md``。")
 [void]$sb.AppendLine("> 生成时间：$now")
 [void]$sb.AppendLine()
 [void]$sb.AppendLine("## 0. 怎么用")
 [void]$sb.AppendLine()
 [void]$sb.AppendLine("- **同芯片的其它工程可以直接用这里的结论**，不必重新踩一遍。")
-[void]$sb.AppendLine("- 条目 ID 全局唯一（``CHIP-xx`` / ``MCAL-xx`` / ``TOOL-xx``）。")
+[void]$sb.AppendLine("- **标题是身份，ID 只是显示。** 聚合按标题指纹合并，跟人工编号无关。")
 [void]$sb.AppendLine("- 状态标记：⛔ 未解决 · 📌 结论已推翻/提醒 · ⚠️ 待复核/待验证 · 🔧 修复中 · ✅ 已修并验证。")
 [void]$sb.AppendLine("- **结论被推翻的条目一律保留**，见 §3。旧结论不是垃圾，是防重踩的历史。")
-[void]$sb.AppendLine("- 发现新坑时，记到**所在工程**的 ``docs\KNOWN_ISSUES.md``，用已有 ID 或新分配一个，然后重跑聚合脚本。")
+[void]$sb.AppendLine("- 发现新坑时，记到**所在工程**的 ``docs\KNOWN_ISSUES.md``：标题写清楚，ID 写 ``AUTO`` 交给脚本生成（**不要自己编序号**），然后重跑聚合脚本。")
 [void]$sb.AppendLine()
 [void]$sb.AppendLine("## 1. 统计")
 [void]$sb.AppendLine()
@@ -633,7 +655,13 @@ foreach ($sc in $scopeOrder) {
 }
 
 # §3 被推翻的结论
-$reversed = New-Object System.Collections.Generic.List[string]
+# 同一个坑往往在多个工程里各被推翻一次（每个工程都自己踩过一遍）。
+# 这里按**原结论的归一化指纹**合并：同一句话只出一行，出处列全列出。
+# 否则芯片级清单会出现"同一件事说三遍"，读者以为是三个不同的问题。
+$reversed = New-Object System.Collections.Generic.List[object]
+$revByFp = @{}
+$revOrder = New-Object System.Collections.Generic.List[string]
+$revSeq = 0
 foreach ($src in $srcFiles) {
     $projName = (Split-Path (Split-Path $src.FullName -Parent) -Parent) | Split-Path -Leaf
     $txt = Get-Content -LiteralPath $src.FullName -Raw -Encoding UTF8
@@ -643,20 +671,79 @@ foreach ($src in $srcFiles) {
         Write-Warn "$(Split-Path (Split-Path $src.FullName -Parent) -Parent | Split-Path -Leaf) 的 KNOWN_ISSUES.md 里没有找到「结论被推翻的记录」小节 —— 该小节（若有）不会被聚合到芯片级清单 §3"
         continue
     }
-    foreach ($row in [regex]::Matches($sec.Value, '(?m)^\|(.+)\|\s*$')) {
-        $cells = @($row.Groups[1].Value -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-        if ($cells.Count -ge 3 -and $cells[0] -ne '原结论' -and $cells[0] -notmatch '^-+$') {
-            $reversed.Add("| $($cells[0]) | $($cells[1]) | $projName / $($cells[2]) |")
+    # 表头有两种：3 列（原结论|现结论|证据）与 4 列（编号|原结论|现结论|证据）。
+    # 按表头判断当前工程用哪种，后面按位置取值，避免把编号当成原结论。
+    $rows = @([regex]::Matches($sec.Value, '(?m)^\|(.+)\|\s*$'))
+    $iOld = 0
+    if ($rows.Count -gt 0) {
+        $hdr = @($rows[0].Groups[1].Value -split '\|' | ForEach-Object { $_.Trim() })
+        # 优先按「原结论」列的位置定位；表头换了写法时，退回看首列是不是编号列。
+        $idx = [array]::IndexOf($hdr, '原结论')
+        if ($idx -gt 0) {
+            $iOld = $idx
+        } elseif ($idx -lt 0 -and $hdr.Count -ge 4 -and $hdr[0] -match '^(编号|ID)$') {
+            $iOld = 1
         }
     }
+    foreach ($row in $rows) {
+        # 这里不能用 `Where-Object { $_ }` 过滤空单元格：某一格为空时，
+        # 过滤会把后面的列往前挪，导致取值错位。用 Trim 保留位置。
+        $cells = @($row.Groups[1].Value -split '\|' | ForEach-Object { $_.Trim() })
+        if ($cells.Count -lt ($iOld + 3)) { continue }
+        if ($cells[0] -match '^(原结论|编号|ID|-+)$') { continue }
+        $old = $cells[$iOld]
+        $new = $cells[$iOld + 1]
+        $ev  = $cells[$iOld + 2]
+        if (-not $old) { continue }
+        $fp  = Get-Fingerprint $old
+        if (-not $fp) {
+            # 原结论为空时指纹也算不出来，必须给每行一个独立键，
+            # 否则这些行会被错误地合并成一条。
+            $revSeq++; $fp = "reversed#$revSeq"
+        }
+        if (-not $revByFp.ContainsKey($fp)) {
+            $revByFp[$fp] = [pscustomobject]@{
+                Old = $old; New = $new
+                Variants = (New-Object System.Collections.Generic.List[string])
+                Sources  = (New-Object System.Collections.Generic.List[string])
+            }
+            $revOrder.Add($fp)
+        }
+        $entry = $revByFp[$fp]
+        if ($entry.New.Length -lt $new.Length) { $entry.New = $new }
+        # 各来源对同一条结论的措辞可能不同，保留下来以便显式标注分歧，
+        # 不能只留最长的那句——那会把另一个来源的说法悄悄丢掉。
+        if (-not ($entry.Variants | Where-Object { (Get-NormTitle $_) -eq (Get-NormTitle $new) })) {
+            $entry.Variants.Add($new)
+        }
+        # 出处里的「本工程」在合并后指代不清（每个来源各指各的工程），
+        # 去掉它——前缀已经写了工程名。
+        $evText = ($ev -replace '\s*本工程\s*', ' ').Trim()
+        $entry.Sources.Add("$projName / $evText")
+    }
 }
-if ($reversed.Count -gt 0) {
+if ($revOrder.Count -gt 0) {
     [void]$sb.AppendLine("## 3. 结论被推翻的记录（保留，不删）")
     [void]$sb.AppendLine()
     [void]$sb.AppendLine("| 原结论 | 现结论 | 出处 |")
     [void]$sb.AppendLine("|---|---|---|")
-    foreach ($r in $reversed) { [void]$sb.AppendLine($r) }
+    $revConflicts = New-Object System.Collections.Generic.List[string]
+    foreach ($fp in $revOrder) {
+        $e = $revByFp[$fp]
+        [void]$sb.AppendLine("| $($e.Old) | $($e.New) | $($e.Sources -join '；') |")
+        if ($e.Variants.Count -gt 1) {
+            $revConflicts.Add("| $($e.Old) | " + (($e.Variants | ForEach-Object { "「$_」" }) -join ' ／ ') + " |")
+        }
+    }
     [void]$sb.AppendLine()
+    if ($revConflicts.Count -gt 0) {
+        [void]$sb.AppendLine("### 3.1 现结论措辞分歧（同一原结论，各来源表述不同）")
+        [void]$sb.AppendLine()
+        [void]$sb.AppendLine("| 原结论 | 各来源的说法 |")
+        [void]$sb.AppendLine("|---|---|")
+        foreach ($c in $revConflicts) { [void]$sb.AppendLine($c) }
+        [void]$sb.AppendLine()
+    }
 }
 
 $outFile = Join-Path $OutputDir 'KNOWN_ISSUES.md'
