@@ -13,7 +13,7 @@
 | 文件夹 | 用途 |
 |---|---|
 | `01_Build_Automation/` | 各项目的 build + compile-fix 脚本（部署到每个项目的 `.scripts\`） |
-| `02_Template_Management/` | bootstrap 新项目、同步本模板的更新 |
+| `02_Template_Management/` | bootstrap 新项目（`new_project_bat`）、**新工程接入文档体系**（`project_docs_scaffold`）、同步本模板的更新 |
 | `03_Helper_Libraries/` | 上面这些脚本共用的 `.bat` / `.ps1` helper |
 | `04_File_Watcher/` | 保存即自动 build 的 PowerShell 脚本 |
 | `05_Documentation/` | `AGENTS.md` 模板、提示词库、填写清单、agent 集成（skill / MCP 路由） |

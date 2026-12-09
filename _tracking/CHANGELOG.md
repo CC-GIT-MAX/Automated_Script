@@ -2,6 +2,38 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-09 -- 新增 project_docs_scaffold：把新工程接进工作区文档体系
+
+**Context**: 工作区（`D:\working_file\WorkSpace`）已经有一套"工程真源 + 派生视图 + 规范正本"的
+文档体系（见 `docs/KNOWN_ISSUES_FORMAT.md` 与工作区总纲 §10），但**新工程接入全是手工活**：
+建 `docs\`、写四份文档、补 `.gitignore`、`git init`、在工作区 `AGENTS.md` 登记路由表、
+跑聚合脚本 —— 任何一步漏了，后面就会漂移。新工程一多，人工就不可靠了。
+
+**What changed**:
+
+- 新增 `02_Template_Management/project_docs_scaffold/`：
+  - `scaffold_project_docs.ps1`：接入实现。校验工作区根（必须同时含 `Project\` 与 `shared\`）→
+    建 `docs\` → 写五份文档骨架 → 往 `.gitignore` 补 `/AGENTS.md` 与 `/docs/UM-*.pdf` →
+    `git init` → 在工作区 `AGENTS.md` 工程路由表加一行 → 在工作区根跑聚合脚本刷新派生视图。
+    默认全量执行，`-DryRun` 只报告计划。
+  - `audit_project_docs.ps1`：入库自查（工作区总纲 §9 的可执行版本）——绝对路径、
+    工程外相对路径、相对链接死链、聚合幂等。**只读**。
+  - `templates/`：五份文档骨架（`INDEX` / `STATUS` / `DECISIONS` / `KNOWN_ISSUES` /
+    `WRITEBACK_RULES`）。
+  - `AGENTS.md`：目录说明。
+- 模板 `KNOWN_ISSUES.md` 里**不放 `###` 开头的示例行**：聚合脚本把每条 `###` 行都当条目，
+  **不跳过注释块和代码块**。条目骨架示例只放 `WRITEBACK_RULES.md`（脚本不解析它）。
+- 自查脚本的"工程外相对路径"扫描**排除已带归属说明的合法写法**（占位 + 归属说明 /
+  派生视图声明），否则工作区总纲 §3.1 允许的写法会被误报。
+- 自查脚本用 `git ls-files --cached --others --exclude-standard` 取文件：
+  **刚接入、只 `git init` 过还没 commit 的工程也有内容可查**。
+- `05_Documentation/agent_integration/skills/embedded-automation/`：
+  `SKILL.md` 与 `references/mcp_tools.md` 加 `scaffold_project_docs` / `audit_project_docs`
+  两个 tool 的路由与参数契约；已用 `install_skills.ps1` 分发到 4 个 Agent 平台。
+- MCP 插件 `tools/myself_mcp/mcp-automation-stack`（**独立仓，非本仓**）：
+  新增 `scaffold_project_docs` / `audit_project_docs` 两个 tool 作**薄壳**，
+  实现仍在本仓（该仓有远端，跨公司/家同步；插件仓没有远端）。
+
 ## 2026-12-03 -- new_project.bat 不再生成重复的 rtt\ stub（RTT sidecar 条件生成）
 
 **Context**: `GD32A511_MCAL_Verify` 里同时躺着 `rtt\`（`segger_rtt_stub.{h,c}` +

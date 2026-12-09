@@ -75,6 +75,56 @@
 成功返回：`exit_code`、`out_file`、`bytes`、`channel`、`duration_s`、`tail_lines`
 （文件末尾若干行，默认 20 条，便于 agent 判断板子跑到哪一步）。
 
+## scaffold_project_docs
+
+把一个**新工程**接进工作区的文档体系（对应工作区总纲 §10「新工程接入清单」）。
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `workspace_root` | string | 必填 | 工作区根（同时含 `Project\` 与 `shared\`） |
+| `project_path` | string | 必填 | 新工程位置；相对路径按「相对 `<workspace>\Project\`」解释，也接受绝对路径 |
+| `project_name` | string | 目录名 | 工程名 |
+| `role` | string | 空 | 一句话定位，如「单模块试验工程」 |
+| `chip` | string | 空 | 芯片型号，决定 `shared\chips\<芯片>\` 派生视图 |
+| `summary` | string | 空 | 一句话说明 |
+| `stage` | string | 空 | 当前阶段名（显示在 STATUS.md 顶部） |
+| `dry_run` | bool | `false` | 只报告计划，不落盘。**默认全量执行** |
+| `no_git_init` / `no_register_agents` / `no_aggregate` | bool | `false` | 分别跳过 git init / 路由表登记 / 刷新派生视图 |
+| `force` | bool | `false` | 覆盖已存在的文档（默认跳过并报告） |
+
+做了七件事：校验工作区根 → 建 `<工程根>\docs\` → 写五份文档骨架
+（`INDEX` / `STATUS` / `DECISIONS` / `KNOWN_ISSUES` / `WRITEBACK_RULES`）→
+往 `.gitignore` 补 `/AGENTS.md` 与 `/docs/UM-*.pdf` → `git init` →
+在工作区 `AGENTS.md` 的工程路由表加一行 → 在工作区根跑聚合脚本刷新派生视图。
+
+成功返回：`project_root`、`project_name`、`created_dirs`、`written_files`、
+`skipped_files`、`gitignore_added`、`git_initialized`、`agents_registered`、
+`aggregate_ran`、`warnings`、`next_steps`。
+
+> 实现不在插件里，而在脚本仓
+> `02_Template_Management\project_docs_scaffold\scaffold_project_docs.ps1`——
+> 插件只是薄壳。脚本仓没 clone 到
+> `<workspace>\scripts\Automated_Script_Summary` 时返回 `SCAFFOLD_SCRIPT_MISSING`。
+
+## audit_project_docs
+
+入库自查（工作区总纲 §9「快速自查」的可执行版本）。**只读，不改任何文件。**
+
+| 参数 | 类型 | 默认 | 说明 |
+|---|---|---|---|
+| `project_root` | string | 必填 | 要查的工程根（git 仓库根） |
+| `workspace_root` | string | 必填 | 工作区根；用它定位脚本仓，并做聚合幂等检查 |
+| `timeout_s` | int | 600 | 超时秒数 |
+
+跑四条检查：入库文件的**本机绝对路径**、入库 md 的**工程外相对路径**
+（已带归属说明的合法写法不算）、md 里的**相对链接死链**、**聚合脚本幂等**。
+
+成功返回：`passed`（bool，全 0 才为 true）、`absolute_paths`、`external_paths`、
+`dead_links`、`idempotent`、`warnings`、`summary`。
+
+> `success=true` 表示**工具跑成功**；有没有问题看 `passed`。
+> 跑成功但发现了问题，不会报成错误。
+
 ## 失败码速查
 
 | code | 含义 | 下一步 |
@@ -89,3 +139,5 @@
 | `RTT_NO_CONTROL_BLOCK` | 目标上没有 RTT 控制块（退出码 2） | 板子是否在跑 RTT 版本的固件 |
 | `RTT_NO_DATA` | 连上了但录制窗口内无数据（退出码 3） | 目标这段时间没打印，或通道号不对 |
 | `SCRIPT_TIMEOUT` | 脚本超时 | 加大 `timeout_s`；探针可能被别的客户端占着 |
+| `SCAFFOLD_SCRIPT_MISSING` | 脚本仓没在 `<workspace>\scripts\Automated_Script_Summary` | clone 脚本仓，或用 `-ScriptRepoRoot` 指过去 |
+| `SCAFFOLD_FAILED` | 接入脚本自己报错（工作区根不合法、路径越界等） | 看 `details.warnings` 与脚本输出 |

@@ -84,8 +84,15 @@ description: Use when building, compiling, flashing, verifying, or observing an 
 | 需求 | 调什么 | 成功判据 |
 |---|---|---|
 | 给新项目装脚本栈 | 从目标项目根跑 `<仓库>\02_Template_Management\new_project_bat\new_project.bat` | `[DONE] Bootstrap completed.` |
+| **把新工程接进文档体系** | `scaffold_project_docs(workspace_root, project_path, ...)` | 返回 `success=true`，`written_files` 里有五份文档 |
+| **入库前自查**（绝对路径/工程外路径/死链/幂等） | `audit_project_docs(project_root, workspace_root)` | 返回 `passed=true` |
 | 从模板同步脚本 | `<仓库>\02_Template_Management\update_scripts_bat\update_scripts.bat --apply` | `[DONE] Scripts updated.` |
 | 重新生成项目 AGENTS.md | `.scripts\generate_agents.bat`（`--codex` 让 Codex 补代码分析段） | `[OK] ...` |
+
+> `scaffold_project_docs` / `audit_project_docs` 的实现不在插件里，而在脚本仓
+> `<仓库>\02_Template_Management\project_docs_scaffold\`（插件只是薄壳）。
+> 脚本仓没 clone 到 `<workspace>\scripts\Automated_Script_Summary` 时，
+> 这两个 tool 返回 `SCAFFOLD_SCRIPT_MISSING`，此时直接跑同名的 `.ps1` 即可。
 
 ## MCP tool 优先
 
@@ -97,6 +104,8 @@ description: Use when building, compiling, flashing, verifying, or observing an 
 | 编译 | `build_project(project_root, mode)` | `.scripts\build.bat build` |
 | 烧录 + 校验 | `flash_project_image(project_root, verify=true)` | `.scripts\flash.bat --verify` |
 | 录 RTT 日志 | `capture_rtt_logs(project_root, duration_s=30)` | `.scripts\rtt_logger.bat --duration 30` |
+| 新工程接入 | `scaffold_project_docs(workspace_root, project_path)` | `<仓库>\02_Template_Management\project_docs_scaffold\scaffold_project_docs.ps1` |
+| 入库自查 | `audit_project_docs(project_root, workspace_root)` | `<仓库>\02_Template_Management\project_docs_scaffold\audit_project_docs.ps1` |
 
 tool 的参数契约与返回字段见 `references/mcp_tools.md`。
 
