@@ -2,6 +2,57 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-14 -- 根治 `update.bat` 的本机硬编码路径；回流两个漂移的脚本
+
+**Context**: 排查"新工程会不会带硬编码路径"时发现两个真问题：
+
+1. `02_Template_Management/update_bat/update.bat`（`new_project.bat` 拷给每个新工程的那份）
+   把 `TEMPLATE_DIR` 写死成 `D:\working_file\WorkSpace\scripts\...` —— 只在这台机器上成立。
+   别人 clone 工程后跑 `.scripts\update` 直接 `[ERROR] Template not found`，脚本分发能力失效。
+   （`_tracking/TODO.md` 里挂过这条待办，但描述的路径是更早的 `C:\Users\25237\Documents\Codex\...`，
+   已经过期。）
+2. 脚本仓与工程内的副本漂移：`rtt_conf_check.ps1` 整个目录**没入库**
+   （`new_project.bat:73` / `update_scripts.bat:130` 都引用它 → 别人 clone 脚本仓后
+   建工程会报 `Required template file missing` 直接中止）；`generate_agents.ps1` 则在
+   MCAL_Verify 里多了一条 MCAL 红线、没回流到真源。
+
+**What changed**:
+
+- `02_Template_Management/update_bat/update.bat` —— **去掉全部本机路径**，改成
+  **自动发现**：从自身所在目录（`<工程根>\.scripts\`）逐级向上找第一个满足
+  `<祖先>\scripts\<仓库名>\02_Template_Management\update_scripts_bat\update_scripts.bat`
+  的祖先目录（那就是工作区根），再调 `update_scripts.bat`。
+  - 跨深度可用：`<根>\Project\<厂商>\<工程>\`（4 层）与 `<根>\Project\<厂商>\<系列>\<工程>\`（5 层）都实测通过。
+  - `TEMPLATE_DIR` 环境变量仍然优先，可覆盖自动发现的结果。
+  - 找不到时报明确的 `[ERROR]` 并给出 `set TEMPLATE_DIR=...` 的用法，退出码 1。
+  - **坑**：父目录推导必须用 `%%~fI`，不能用 `%%~dpI` —— 后者会**多跳一层**，
+    5 层深的工程会被跳过工作区根（`D:\working_file\WorkSpace\Project\XTD\JAC_p2532\p2532-hd\.scripts\`
+    一路跳到 `D:\working_file\`）。盘根时 `%%~fI` 形如 `D:\`（带尾斜杠），用
+    `%_DRV%\` 比较来判顶，否则会死循环。
+- `02_Template_Management/update_bat/AGENTS.md` —— 同步重写：讲清自动发现规则、
+  覆盖方式、以及**为什么它不能进 `update_scripts.bat` 的同步清单**
+  （它是调用者本身，cmd 运行时占用着这个文件，覆盖必然失败）。
+- `03_Helper_Libraries/rtt_conf_check_ps1/rtt_conf_check.ps1` —— 回流 MCAL_Verify 那份：
+  合流重复的双语文件头（中文快速使用手册 + "为什么需要这个检查"的原理），
+  编码统一成 UTF-8 BOM + LF；**整个目录纳入版本控制**（原先只有工作区里有，
+  别人 clone 不到）。
+- `02_Template_Management/generate_agents_bat/generate_agents.ps1` —— MCAL 红线改成
+  **按工程条件生成**：只有工程根下确实有 `Mcal/` 或 `SafLib/` 目录时才加，
+  免得非 MCAL 工程背一条用不上的规则。同时在原红线后面加一条：
+  **MCAL 确需改动必须写进本工程 `docs\KNOWN_ISSUES.md`**（现象 / 根因 / 为什么配置绕不开 /
+  改了什么 / 验证证据），没留痕视为未完成。
+- `_tracking/TODO.md` —— 收掉"决定是否移除 `update_bat/update.bat` 包装"那条
+  （已按"自动发现机制"根治，描述里的路径本就过期）。
+
+**Verified**:
+
+- `update.bat` 四份（脚本仓真源 + `p2532-hd` + `p2532_FUSA` + `GD32A511_MCAL_Verify`）
+  逐字节一致，SHA256 `82B3FF85...`。
+- 三个工程跑 `.scripts\update.bat` 均自动定位到模板仓（4 层 / 5 层深度都验过）。
+- 三个工程跑 `.scripts\update.bat --apply` 后，`.scripts` 与脚本仓真源**逐文件一致**。
+- 重新生成 `AGENTS.md`：MCAL_Verify 与 p2532_FUSA（有 `Mcal/`）带上两条 MCAL 红线，
+  p2532-hd（无 `Mcal/`）不带。
+
 ## 2026-12-09 -- 新增 project_docs_scaffold：把新工程接进工作区文档体系
 
 **Context**: 工作区（`D:\working_file\WorkSpace`）已经有一套"工程真源 + 派生视图 + 规范正本"的

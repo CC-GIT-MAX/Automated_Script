@@ -41,7 +41,10 @@
   ```
 - **Verification**: 文件以 `EF BB BF` 三个字节（BOM）开头，紧接着是 `23 20 ...`（Markdown 的 `#`）。任何尊重 BOM 的工具都按 UTF-8 解码；忽略 BOM 的工具仍然得到正确的 UTF-8 字节序列，因为 LF-only 行尾不会破坏多字节 CJK 序列。
 - **本仓库里必须保持 UTF-8 BOM 的文件**（任何含 CJK 的 `.md`）：`AGENTS.md`、`_tracking/CHANGELOG.md`、`_tracking/IMPROVEMENTS.md`、`05_Documentation/README_md/README.md`、`05_Documentation/codex_prompt_library/codex_prompt_library.md`、`05_Documentation/fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md`、`_tracking/CHANGELOG.md`、`_tracking/IMPROVEMENTS.md`、以及 `05_Documentation/operation_guides/*.md` 全部 11 个。
-- **必须保持 ASCII / 不加 BOM 的文件**（仓库已有规则，因为内容是英文）：所有 `.bat`、`.ps1`、以及 per-script `AGENTS.md` 在 `01_Build_Automation`、`02_Template_Management`、`03_Helper_Libraries`、`04_File_Watcher` 下；`05_Documentation/AGENTS.md`、`05_Documentation/operation_guides/AGENTS.md`、`06_Project_Examples/AGENTS.md`、根 `MANIFEST.md`、`README.md`、`_REPOSITORY_STRUCTURE.md`、以及 `_tracking/AGENTS.md`、`PITFALLS.md`、`TODO.md`。
+- **必须保持 ASCII / 不加 BOM 的文件**（仓库已有规则，因为内容是英文）：所有 `.bat`、`.ps1`，以及 `05_Documentation/AGENTS.md`、`05_Documentation/operation_guides/AGENTS.md`、`06_Project_Examples/AGENTS.md`、根 `MANIFEST.md`、`README.md`、`_REPOSITORY_STRUCTURE.md`、以及 `_tracking/AGENTS.md`、`PITFALLS.md`、`TODO.md`。
+  - **两个例外**：
+    1. **`.md` 不适用本条** —— 含 CJK 的 `.md`（包括 `01_Build_Automation`、`02_Template_Management`、`03_Helper_Libraries` 下的 per-script `AGENTS.md`）按上一条的 **UTF-8 BOM** 规则走。本条曾把 per-script `AGENTS.md` 列进来，与上一条自相矛盾。
+    2. **含 CJK 的 `.ps1` 同样按 BOM 规则走**（PowerShell 5.1 读无 BOM 的 UTF-8 中文会按 ANSI 解码，输出乱码）；只有纯英文内容的 `.ps1` 才保持 ASCII 无 BOM。例：`03_Helper_Libraries/rtt_conf_check_ps1/rtt_conf_check.ps1`（中文使用手册头，UTF-8 BOM + LF）。
 
 ## 12. PowerShell `Set-Content -Encoding ascii` 会**静默吞掉**非 ASCII 字节
 

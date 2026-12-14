@@ -80,6 +80,30 @@ function Test-IsBinary {
     } catch { return $true }
 }
 
+# 采集 shared\ 下所有派生视图文件的哈希（路径相对 shared\）。
+# 分组之后视图不止一颗芯片，所以不能只盯 GD32A511。
+function Get-ViewHashes {
+    param([string]$SharedRoot)
+    $map = @{}
+    if (-not (Test-Path -LiteralPath $SharedRoot)) { return $map }
+    $files = @(Get-ChildItem -LiteralPath $SharedRoot -Recurse -File -Filter 'KNOWN_ISSUES*.md' -ErrorAction SilentlyContinue)
+    foreach ($f in $files) {
+        $rel = $f.FullName.Substring($SharedRoot.Length).TrimStart('\')
+        $map[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash
+    }
+    return $map
+}
+
+function Compare-ViewHashes {
+    param([hashtable]$A, [hashtable]$B)
+    if ($A.Count -ne $B.Count) { return $false }
+    foreach ($k in $A.Keys) {
+        if (-not $B.ContainsKey($k)) { return $false }
+        if ($A[$k] -ne $B[$k]) { return $false }
+    }
+    return $true
+}
+
 $result = [ordered]@{
     success        = $false
     project_root   = ''
@@ -88,6 +112,7 @@ $result = [ordered]@{
     external_paths = @()
     dead_links     = @()
     idempotent     = $null
+    views          = @()
     aggregate_output = ''
     summary        = ''
 }
@@ -154,18 +179,24 @@ try {
     }
 
     # 4) 聚合脚本幂等
+    # 必须覆盖**所有**派生视图（每颗芯片 + 未归类），不能只查 GD32A511：
+    # 分组之后视图不止一个，只查一个的话"其它视图没幂等"会被漏过去。
     if ($WorkspaceRoot) {
         $ws = [System.IO.Path]::GetFullPath($WorkspaceRoot).TrimEnd('\')
         $repo = $ScriptRepoRoot
         if (-not $repo) { $repo = Join-Path (Join-Path $ws 'scripts') 'Automated_Script_Summary' }
         $agg = Join-Path $repo '03_Helper_Libraries\aggregate_known_issues_ps1\aggregate_known_issues.ps1'
-        $outFile = Join-Path $ws 'shared\chips\GD32A511\KNOWN_ISSUES.md'
-        if ((Test-Path -LiteralPath $agg) -and (Test-Path -LiteralPath $outFile)) {
-            $h1 = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash
+        $sharedRoot = Join-Path $ws 'shared'
+        if ((Test-Path -LiteralPath $agg) -and (Test-Path -LiteralPath $sharedRoot)) {
+            $before = Get-ViewHashes $sharedRoot
             $out = & pwsh -NoProfile -ExecutionPolicy Bypass -File $agg -Quiet 2>&1 | Out-String
-            $h2 = (Get-FileHash -LiteralPath $outFile -Algorithm SHA256).Hash
-            $result.idempotent = ($h1 -eq $h2)
-            $result.aggregate_output = $out.Trim()
+            $after = Get-ViewHashes $sharedRoot
+            # 两轮都跑，才能区分"第一次生成新视图"和"真的不幂等"
+            $out2 = & pwsh -NoProfile -ExecutionPolicy Bypass -File $agg -Quiet 2>&1 | Out-String
+            $after2 = Get-ViewHashes $sharedRoot
+            $result.idempotent = (Compare-ViewHashes $after $after2)
+            $result.aggregate_output = ($out.Trim() + "`n" + $out2.Trim())
+            $result.views = @($after2.Keys | Sort-Object)
         }
     }
 
@@ -193,5 +224,6 @@ if ($Json) {
     foreach ($x in $result.external_paths) { Write-Host ("     [工程外路径] {0}:{1}  {2}" -f $x.file, $x.line, $x.text) }
     foreach ($x in $result.dead_links) { Write-Host ("     [死链] {0} -> {1}" -f $x.file, $x.target) }
     if ($null -ne $result.idempotent) { Write-Host ("     聚合幂等 : {0}" -f $result.idempotent) }
+    if ($result.views) { Write-Host ("     派生视图 : {0}" -f ($result.views -join ', ')) }
     Write-Host ''
 }

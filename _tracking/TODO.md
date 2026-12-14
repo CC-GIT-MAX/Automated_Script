@@ -25,8 +25,6 @@
 
 - [ ] **给 `weekly_report.ps1` 加 `--feishu` 模式。** 传飞书 webhook URL 时，合成报告发到群 bot（不写或同时写）`.scripts\reports\weekly\`。-- Owner: TBD, est. 2 hours
 
-- [ ] **决定是否移除现有的 `update_bat/update.bat` 包装。** 项目内包装指向 `C:\Users\25237\Documents\Codex\...`——这个路径是机器特定的。要么改成自动发现机制，要么文档化 per-project 编辑步骤。-- Owner: TBD, est. 30 min
-
 - [ ] **集中化 `--no-codex` 标志翻译。** 现在在 `weekly_report.bat` 和 `monthly_report.bat` 里重复。挪到共用的 `lib\translate_args.bat`（或直接到 `lib\common.bat`）。-- Owner: TBD, est. 1 hour
 
 - [ ] **给 `jlink_result.ps1` 加真正的二次读回校验。** 现在 `--verify` 判的是 J-Link 自己在 `loadfile` 里的 `Verify:` 阶段（读回比对），不是独立第二次读回。想更强的话：`SaveBin` 把 flash 区读回来，跟镜像逐字节比（`.out` 是 ELF32，可以自己解 program header 拿到每段的地址和内容）。同时加 `-ExpectDevice <name>`：配置名和实际芯片不一致时判失败，而不是只打一行提示。-- Owner: TBD, est. 3 hours

@@ -17,13 +17,43 @@
 本体系把这类经验沉淀成**可聚合的结构化条目**：
 
 ```
-<工作区根>\Project\<工程>\docs\KNOWN_ISSUES.md   ← 真源（人 / agent 手工维护，随工程仓入库）
-        ↓  aggregate_known_issues.ps1（脚本仓内）
+<工作区根>\Project\<工程>\docs\KNOWN_ISSUES.md      ← 真源（人 / agent 手工维护，随工程仓入库）
+<工作区根>\Project\<工程>\docs\PROJECT_META.psd1   ← 芯片归属声明（随工程仓入库）
+        ↓  aggregate_known_issues.ps1（脚本仓内，按 PROJECT_META.psd1 分组）
 <工作区根>\shared\chips\<芯片>\KNOWN_ISSUES.md         ← 芯片级派生视图（只读，本机维护）
 <工作区根>\shared\chips\<芯片>\KNOWN_ISSUES_SUMMARY.md ← 摘要（给 AGENTS_IMPORTS 内联）
+<工作区根>\shared\unclassified\KNOWN_ISSUES.md        ← 未声明芯片归属的工程的条目（只读，本机维护）
 ```
 
 **真源在工程内，上级是脚本生成的派生视图。** 这样 agent 无论记不记得写回，数据都不会丢。
+
+---
+
+## 1.1 芯片归属：写在工程仓里（`PROJECT_META.psd1`）
+
+一个工作区里通常有**多颗芯片**的工程。派生视图要按芯片分开，
+所以每个工程必须自报家门 —— 写在**工程仓内** `docs\PROJECT_META.psd1`：
+
+```powershell
+@{
+    Chip = @('GD32A511')          # 可以写多个：@('GD32A511', 'YTM32B1MD1')
+}
+```
+
+- 聚合脚本读这个字段，把本工程的 `docs\KNOWN_ISSUES.md` 归到 `shared\chips\<芯片>\`。
+- **归属写在工程仓里，不写在工作区根** —— 工作区根不是 git 仓库，
+  在那儿放一张"工程 → 芯片"的映射表，别人 clone 后在自己机器上根本没有那张表，
+  聚合出来的是空视图。写在工程仓里才能随仓分发。
+- 没声明 / 声明为空 / 文件语法错的工程 → 条目进 `shared\unclassified\`（未归类视图），
+  **不污染任何芯片视图**。脚本会 `[WARN]` 提示有几个工程没声明。
+- `psd1` 是 PowerShell 数据文件，`Import-PowerShellDataFile` 只能读受限语言（纯数据），
+  **不会执行任意代码**。格式与模板见
+  `02_Template_Management\project_docs_scaffold\templates\PROJECT_META.psd1`。
+
+> 改了归属就重跑聚合脚本：`pwsh -NoProfile -File <脚本仓>\03_Helper_Libraries\aggregate_known_issues_ps1\aggregate_known_issues.ps1`。
+> 带 `-Chip <芯片名>` 只刷那一颗；多颗用**逗号分隔**（`-Chip A,B`）——
+> 不要重复传同名参数（`-Chip A -Chip B`），PowerShell 的参数绑定器会直接报
+> "多次指定了参数" 并拒绝调用，脚本根本跑不起来。
 
 ---
 
@@ -32,8 +62,10 @@
 | 角色 | 路径 | 谁维护 |
 |------|------|--------|
 | 工程真源 | `<工程根>\docs\KNOWN_ISSUES.md` | 人 / agent 手工编辑（**随工程仓入库**） |
+| 芯片归属 | `<工程根>\docs\PROJECT_META.psd1` | 人 / agent 手工编辑（**随工程仓入库**） |
 | 芯片级派生 | `<工作区根>\shared\chips\<芯片>\KNOWN_ISSUES.md` | **脚本生成，禁止手改**（本机维护） |
 | 芯片级摘要 | `<工作区根>\shared\chips\<芯片>\KNOWN_ISSUES_SUMMARY.md` | **脚本生成，禁止手改**（本机维护） |
+| 未归类派生 | `<工作区根>\shared\unclassified\KNOWN_ISSUES.md` | **脚本生成，禁止手改**（本机维护） |
 | 聚合脚本 | 本仓 `03_Helper_Libraries\aggregate_known_issues_ps1\aggregate_known_issues.ps1` | 手工维护 |
 | 本规范 | 本仓 `docs\KNOWN_ISSUES_FORMAT.md` | 手工维护 |
 

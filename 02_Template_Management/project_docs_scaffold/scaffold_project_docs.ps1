@@ -10,13 +10,18 @@
     做的事（对应工作区总纲 §10「新工程接入清单」）：
       1. 校验工作区根（必须同时含 Project\ 与 shared\）
       2. 建 <工程根>\docs\
-      3. 写五份文档骨架：INDEX / STATUS / DECISIONS / KNOWN_ISSUES / WRITEBACK_RULES
+      3. 写六份文档骨架：INDEX / STATUS / DECISIONS / KNOWN_ISSUES / WRITEBACK_RULES
+         + PROJECT_META.psd1（芯片归属声明，聚合脚本按它分组）
       4. 往 .gitignore 补两条本工程专属规则（/AGENTS.md 与 /docs/UM-*.pdf）
       5. git init（工程还没建仓时）
       6. 在工作区根 AGENTS.md 的「工程路由表」里加一行
       7. 在工作区根跑一次聚合脚本，刷新 shared\chips\<芯片>\ 派生视图
 
     默认全量执行（1~7）。加 -DryRun 只报告计划、不落盘。
+
+    ⚠ .gitignore 是**整体重写**的（读全文 → 追加规则 → 写回）。
+      白名单式 .gitignore（第一行 /* + 逐条 !）或含非 UTF-8 字节的文件会被破坏，
+      这种工程用 -NoGitignore 跳过第 4 步，自己手工加规则。
 
     ⚠ 只读不改真源：KNOWN_ISSUES.md 的条目由人/agent 维护，脚本只建骨架。
 
@@ -34,7 +39,9 @@
     一句话定位（如「单模块试验工程」），会填进 INDEX.md 与路由表。
 
 .PARAMETER Chip
-    芯片型号（如 GD32A511），决定派生视图目录 shared\chips\<芯片>\。
+    芯片型号（如 GD32A511），决定派生视图目录 shared\chips\<芯片>\，
+    并写进 docs\PROJECT_META.psd1 的 Chip 字段（聚合脚本按它分组）。
+    多个芯片用逗号分隔（如 "GD32A511,YTM32B1MD1"）。
 
 .PARAMETER Summary
     一句话说明工程是干什么的，填进 INDEX.md 顶部。
@@ -56,6 +63,11 @@
 
 .PARAMETER NoAggregate
     跳过刷新芯片级派生视图。
+
+.PARAMETER NoGitignore
+    跳过改 .gitignore。
+    **白名单式 .gitignore（第一行 /* + 逐条 !）或含非 UTF-8 字节的文件必须用这个开关**：
+    本脚本第 4 步是"读全文 → 追加规则 → 写回"，会把那两种文件破坏掉。
 
 .PARAMETER Force
     覆盖已存在的文档（默认跳过并报告）。
@@ -82,6 +94,7 @@ param(
     [switch]$NoGitInit,
     [switch]$NoRegisterAgents,
     [switch]$NoAggregate,
+    [switch]$NoGitignore,
     [switch]$Force,
     [switch]$Json
 )
@@ -92,7 +105,10 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 # ---- 文档模板（放在本脚本旁边的 templates\ 目录） ------------------------------
 $TemplateDir = Join-Path $PSScriptRoot 'templates'
+# 五份 md 文档 + 一份 psd1（芯片归属声明）。
+# psd1 单独处理：它不是 md，模板里的占位符语义也不同（数组字面量）。
 $TemplateNames = @('INDEX.md', 'STATUS.md', 'DECISIONS.md', 'KNOWN_ISSUES.md', 'WRITEBACK_RULES.md')
+$MetaTemplateName = 'PROJECT_META.psd1'
 
 # ---- .gitignore 规则 ------------------------------------------------------------
 # 只管"文档体系"这两条；构建产物那些由 new_project.bat 管（它用 findstr /X 精确匹配，
@@ -136,7 +152,7 @@ function Expand-Template {
     $map = [ordered]@{
         '{{PROJECT_NAME}}' = $ProjectName
         '{{ROLE}}'         = $Role
-        '{{CHIP}}'         = $Chip
+        '{{CHIP}}'         = ($ChipList -join ',')
         '{{SUMMARY}}'      = $Summary
         '{{STAGE}}'        = $Stage
         '{{DATE}}'         = (Get-Date -Format 'yyyy-MM-dd')
@@ -145,6 +161,16 @@ function Expand-Template {
         $Text = $Text.Replace($k, $map[$k])
     }
     return $Text
+}
+
+# 生成 PROJECT_META.psd1 的 Chip 字段值。
+# 写成 PowerShell 数组字面量：单个芯片也写 @('X')，多个写 @('X','Y')，
+# 没指定芯片写 @()（= 未声明，条目进未归类视图，不污染任何芯片视图）。
+function Get-ChipArrayLiteral {
+    param([string[]]$Chips)
+    if (-not $Chips -or $Chips.Count -eq 0) { return '@()' }
+    $items = @($Chips | ForEach-Object { "'" + $_.Replace("'", "''") + "'" })
+    return '@(' + ($items -join ',') + ')'
 }
 
 function Add-GitignoreRules {
@@ -184,7 +210,7 @@ function Register-WorkspaceRoute {
     if ($lines -contains $Row) {
         return @{ registered = $false; reason = "route already present" }
     }
-    # 找表头「| 工程 | 位置 | 定位 | 状态文档 |」，再往下找连续表体行的末尾
+    # 找表头「| 工程 | 位置 | ... |」，再往下找连续表体行的末尾
     $headerIdx = -1
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '^\|\s*工程\s*\|') { $headerIdx = $i; break }
@@ -210,8 +236,10 @@ function Register-WorkspaceRoute {
         $new += $Row
         if ($insertAt -lt $lines.Count) { $new += $lines[$insertAt..($lines.Count - 1)] }
         Write-Utf8Lf $AgentsPath (($new -join "`n"))
+        return @{ registered = $true; reason = "row inserted at line $($insertAt + 1)" }
     }
-    return @{ registered = $true; reason = "row inserted at line $($insertAt + 1)" }
+    # DryRun：什么都没写，报告成"已登记"会误导人以为路由表已经改了
+    return @{ registered = $false; reason = "dry run: would insert row at line $($insertAt + 1)" }
 }
 
 # ==============================================================================
@@ -226,6 +254,7 @@ $result = [ordered]@{
     created_dirs   = @()
     written_files  = @()
     skipped_files  = @()
+    chips          = @()
     gitignore_added = @()
     git_initialized = $false
     agents_registered = $false
@@ -254,8 +283,14 @@ try {
     if (-not $Role) { $Role = '（待填：一句定位）' }
     if (-not $Stage) { $Stage = '（待填：当前阶段）' }
     if (-not $Summary) { $Summary = "（待填：$ProjectName 的一句话说明）" }
+    # 芯片可以给多个（逗号分隔），写进 PROJECT_META.psd1 时是数组
+    $ChipList = @()
+    if ($Chip) {
+        $ChipList = @($Chip -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    }
     $result.project_root = $projectDir
     $result.project_name = $ProjectName
+    $result.chips = $ChipList
 
     if (-not (Test-Path -LiteralPath $TemplateDir -PathType Container)) {
         throw "template directory not found: $TemplateDir"
@@ -270,7 +305,7 @@ try {
         }
     }
 
-    # 2) 写五份文档
+    # 2) 写五份文档 + 一份 psd1（芯片归属声明）
     foreach ($name in $TemplateNames) {
         $tpl = Join-Path $TemplateDir $name
         if (-not (Test-Path -LiteralPath $tpl)) {
@@ -287,9 +322,42 @@ try {
         $result.written_files += $target
     }
 
+    # 2b) PROJECT_META.psd1 —— 芯片归属声明
+    # 聚合脚本按这个字段把本工程分组到 shared\chips\<芯片>\。
+    # 写不出来比写错更糟：解析失败的文件会被当作"未归类"，条目进不了任何芯片视图。
+    $metaTpl = Join-Path $TemplateDir $MetaTemplateName
+    $metaTarget = Join-Path $docsDir $MetaTemplateName
+    if (-not (Test-Path -LiteralPath $metaTpl)) {
+        $result.warnings += "template missing: $metaTpl"
+    } elseif ((Test-Path -LiteralPath $metaTarget) -and (-not $Force)) {
+        $result.skipped_files += $metaTarget
+    } else {
+        $metaText = (Get-Content -LiteralPath $metaTpl -Raw -Encoding UTF8)
+        $metaText = $metaText.Replace('{{CHIP}}', (Get-ChipArrayLiteral $ChipList))
+        if (-not $DryRun) {
+            Write-Utf8Lf $metaTarget $metaText
+            # 写完立刻验一遍：psd1 解析不了 = 芯片归属丢失
+            try {
+                $probe = Import-PowerShellDataFile -LiteralPath $metaTarget
+                $probeChips = @($probe.Keys | Where-Object { [string]$_ -ieq 'Chip' })
+                if ($probeChips.Count -eq 0) {
+                    $result.warnings += "PROJECT_META.psd1 写好了但没有 Chip 字段：$metaTarget"
+                }
+            } catch {
+                $result.warnings += "PROJECT_META.psd1 解析失败（芯片归属会丢）：$metaTarget —— $($_.Exception.Message)"
+            }
+        }
+        $result.written_files += $metaTarget
+    }
+
     # 3) .gitignore
-    $gi = Join-Path $projectDir '.gitignore'
-    $result.gitignore_added = Add-GitignoreRules $gi $GitignoreRules
+    # 白名单式或非 UTF-8 的 .gitignore 不能整体重写 —— 用 -NoGitignore 跳过，手工加规则。
+    if ($NoGitignore) {
+        $result.warnings += '.gitignore 未改动（-NoGitignore）：本脚本改 .gitignore 是整体重写，白名单式或非 UTF-8 文件会被破坏'
+    } else {
+        $gi = Join-Path $projectDir '.gitignore'
+        $result.gitignore_added = Add-GitignoreRules $gi $GitignoreRules
+    }
 
     # 4) git init
     if (-not $NoGitInit) {
@@ -309,7 +377,10 @@ try {
     if (-not $NoRegisterAgents) {
         $agents = Join-Path $ws 'AGENTS.md'
         $rel = Get-RelativeProjectPath $ws $projectDir
-        $row = "| ``$ProjectName`` | ``$rel`` | $Role | ``docs\STATUS.md`` |"
+        # 路由表带"芯片"列：工作区里有多颗芯片，这一列直接给出归属。
+        # 芯片归属的真源是工程仓内的 docs\PROJECT_META.psd1，这里只是给人看的索引。
+        $chipCell = if ($ChipList.Count -gt 0) { $ChipList -join ' / ' } else { '未声明' }
+        $row = "| ``$ProjectName`` | ``$rel`` | $chipCell | $Role | ``docs\STATUS.md`` |"
         $reg = Register-WorkspaceRoute $agents $row
         $result.agents_registered = [bool]$reg.registered
         if (-not $reg.registered) { $result.warnings += "route table: $($reg.reason)" }
@@ -342,6 +413,9 @@ try {
         '5. 改完真源后在工作区根跑一次聚合脚本，刷新 shared\chips 派生视图',
         '6. 提交前跑 audit_project_docs 自查（绝对路径 / 工程外路径 / 死链 / 幂等）'
     )
+    if ($ChipList.Count -eq 0) {
+        $result.next_steps += '7. 补 docs\PROJECT_META.psd1 的 Chip 字段：现在芯片归属是空的，本工程的条目会进未归类视图'
+    }
 } catch {
     $result.success = $false
     $result.error = @{ message = $_.Exception.Message }
@@ -357,6 +431,7 @@ if ($Json) {
     Write-Host ("     新建目录 : {0}" -f $(if ($result.created_dirs) { $result.created_dirs -join ', ' } else { '(无)' }))
     Write-Host ("     写入文档 : {0}" -f $(if ($result.written_files) { ($result.written_files | ForEach-Object { Split-Path $_ -Leaf }) -join ', ' } else { '(无)' }))
     Write-Host ("     跳过文档 : {0}" -f $(if ($result.skipped_files) { ($result.skipped_files | ForEach-Object { Split-Path $_ -Leaf }) -join ', ' } else { '(无)' }))
+    Write-Host ("     芯片归属 : {0}" -f $(if ($result.chips) { $result.chips -join ', ' } else { '(未声明)' }))
     Write-Host ("     gitignore: {0}" -f $(if ($result.gitignore_added) { $result.gitignore_added -join ', ' } else { '(无新增)' }))
     Write-Host ("     git init : {0}" -f $(if ($result.git_initialized) { '已执行' } else { '未执行/跳过' }))
     Write-Host ("     路由表   : {0}" -f $(if ($result.agents_registered) { '已登记' } else { '未登记/跳过' }))

@@ -346,6 +346,16 @@ if ($reviewAreas -eq "") {
 - 改 `.ewp` / `.eww` 工程文件 —— 会影响全局编译选项，同样要 review
 - 改 `Mcal` / `SafLib` 下的安全库代码 —— 需要跑对应的自检用例
 '@
+    # MCAL 专属红线**只在确实有 MCAL 源码目录的工程里加**：
+    # 这套生成器会分发到所有工程，无条件加会让非 MCAL 工程背一条用不上的规则。
+    $hasMcal = (Test-Path -LiteralPath (Join-Path $ProjectRoot 'Mcal')) -or
+               (Test-Path -LiteralPath (Join-Path $ProjectRoot 'SafLib'))
+    if ($hasMcal) {
+        $reviewAreas += @'
+- **MCAL 源码禁止改动** —— `Mcal/<Mod>/` 下从 release 包拷贝进来的驱动 `.c` / `.h` 一律保持原样；要改行为一律走 `.xdm` 配置再跑无头 generate，确需改动必须先向用户报备
+- **MCAL 确需改动必须留痕** —— 若因特殊情况经确认必须改 MCAL 源码，改动必须写进本工程 `docs\KNOWN_ISSUES.md`（现象 / 根因 / 为什么配置绕不开 / 改了什么 / 验证证据）；没有留痕视为未完成
+'@
+    }
 }
 
 $notes = Get-EnvValue 'AGENTS_NOTES' ""
