@@ -2,6 +2,54 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-14 -- 新增 `iar_debug_state_ps1`：让 IAR 调试会话状态不再污染暂存区
+
+**Context**: 每次拉下工程、用 IAR 打开并调出 Call Stack / Registers / Live Watch / Locals 窗口，
+暂存区就冒出一批"变化"；拉代码之后还得把调试配置重新调一遍。
+
+**根因（本地实测，不是猜的）**:
+
+- IAR 打开工程就会重写 `<工程>\EWARM\settings\` 下的调试会话文件；开调试窗口还会重写 `*.dbgdt`
+  （`<WindowStorage>` 里就是 `WIN_LOCALS` / `WIN_QUICK_WATCH` / `WIN_REGISTER_*`）。
+- 这些文件里写的是**每个人自己的机器信息**（IAR 安装路径、源码浏览路径、窗口位置），
+  却被 git 跟踪着 → 一开工程就"变化"；别人提交的新版本 pull 下来还会覆盖本地配置。
+- 实测排除掉的两个"伪解法"：`core.autocrlf=true` / `input`、`.gitattributes` 的 `text=auto eol=lf`
+  **都治不了** —— IAR 用 CRLF 重写后 `git status` 照样报"已修改"（`git diff` 却是空的）。
+  只有让文件**脱离索引**才是可靠解法。
+
+**What changed**:
+
+- **新增 `03_Helper_Libraries/iar_debug_state_ps1/iar_debug_state.ps1`** —— 移出 IAR 调试会话状态的
+  唯一实现（配套 `AGENTS.md`）。三种模式：
+  - `Report`（默认，只看不改）：报哪些文件属于调试会话状态、还跟踪着吗、忽略规则够不够。
+  - `Apply`：备份 → 补 `.gitignore` 规则 → `git rm --cached`（文件留在磁盘上）。
+  - `Local`：**只在本机**用 `git update-index --skip-worktree` 藏起来 + 写 `.git/info/exclude`，
+    给改不了仓库的别人的仓用。
+  - 判定表（按扩展名）：`*.dbgdt` `*.dnx` `*.wsdt` `*.crun` `*.reggroups`
+    `*.cspy.bat` `*.cspy.ps1` `*.jlink` `*.xcl`。
+  - 忽略规则够不够，用**探针路径**判（造一个不存在的 `EWARM/settings/__iar_probe__.<ext>` 丢给
+    `git check-ignore`），不看已跟踪文件 —— 老文件可能早就移出索引，但规则仍缺着。
+  - `.gitignore` 追加时**沿用原文件编码**（UTF-8 / GBK 都试），避免中文注释变乱码。
+  - 脚本**不执行 commit**、不推送。
+- `02_Template_Management/project_docs_scaffold/scaffold_project_docs.ps1` —— 新工程接入时
+  **自动带上**同一套 IAR 规则块（`Add-GitignoreRules` 新增 `-Blocks` 参数，靠块首行标记做幂等）。
+
+**验证**:
+
+- 临时 bare remote 实测：`git rm --cached` 之后，本地那份文件**不会被后续 `git pull` 删掉**
+  （含"远端删除该文件"的情况）→ 本地调试配置能留住。
+- 四个仓实测（`BOOT1_PJ` / `BOOT2_PJ` / `Z211\mcu` / `hv160_geely4.0`）：
+  移出跟踪 77 个文件 + 补 `.gitignore` 规则后，**模拟 IAR 重写 `.dbgdt`，`git status` 不再出现任何相关条目**。
+- 脚手架连跑两次，IAR 规则块只写一遍（1532 字节不变）。
+
+**已知坑（写在这里，别再踩）**:
+
+- `.gitignore` 对已跟踪文件无效，老文件必须 `git rm --cached` 才真正出库。
+- `Local` 模式的 skip-worktree：别人提交了这些文件的新版本时，本机 `git pull` 会报
+  "本地改动会被覆盖"，先 `git update-index --no-skip-worktree <文件>` 再 pull。
+- `*.xcl` 一网打尽（cspy 配置 + BrowseInfo 中间文件）。同一个仓里还跟踪着 `.o` / `.pbi` / `.map` /
+  `.hex` / `.ninja*` 的话，**重新编译一次照样会让暂存区变化** —— 那是构建产物清理，不归本脚本管。
+
 ## 2026-12-14 -- 根治 `update.bat` 的本机硬编码路径；回流两个漂移的脚本
 
 **Context**: 排查"新工程会不会带硬编码路径"时发现两个真问题：

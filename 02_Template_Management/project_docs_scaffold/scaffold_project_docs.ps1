@@ -12,7 +12,10 @@
       2. 建 <工程根>\docs\
       3. 写六份文档骨架：INDEX / STATUS / DECISIONS / KNOWN_ISSUES / WRITEBACK_RULES
          + PROJECT_META.psd1（芯片归属声明，聚合脚本按它分组）
-      4. 往 .gitignore 补两条本工程专属规则（/AGENTS.md 与 /docs/UM-*.pdf）
+      4. 往 .gitignore 补规则：/AGENTS.md 与 /docs/UM-*.pdf（文档体系专属），
+         外加一整块 IAR 调试会话状态规则（*.dbgdt / *.dnx / *.wsdt / *.crun /
+         *.reggroups / *.cspy.* / *.jlink / *.xcl —— 这些是 per-developer 状态，
+         详见 03_Helper_Libraries\iar_debug_state_ps1\AGENTS.md）
       5. git init（工程还没建仓时）
       6. 在工作区根 AGENTS.md 的「工程路由表」里加一行
       7. 在工作区根跑一次聚合脚本，刷新 shared\chips\<芯片>\ 派生视图
@@ -118,6 +121,34 @@ $GitignoreRules = @(
     '/docs/UM-*.pdf'
 )
 
+# IAR 调试会话状态规则块（整块追加，靠首行标记做幂等）。
+# 与 03_Helper_Libraries/iar_debug_state_ps1 的规则保持一致 —— 两处写的是同一套判定。
+$IarGitignoreBlock = @'
+# ---- IAR 调试会话状态（per-developer，不入版本库）----
+# IAR 打开工程时会重写下面这些文件，里面写的是**每个人自己的机器信息**
+# （IAR 安装路径、源码浏览路径、调试窗口布局），入库后每次开工程都会让暂存区变化，
+# 每次拉代码又会把本地调试配置覆盖掉，逼人重新配置一遍。
+#   *.dbgdt    调试窗口布局（Call Stack / Registers / Live Watch / Locals）
+#   *.dnx      调试器高级设置（含本机 IAR 安装路径）
+#   *.wsdt     工作区设置（含本机源码浏览路径）
+#   *.crun     C-SPY 运行 / 日志过滤设置
+#   *.reggroups 寄存器组（Registers 窗口内容）
+#   *.cspy.bat / *.cspy.ps1  cspy 启动脚本（含本机 IAR 安装路径）
+#   *.jlink    J-Link 配置（IAR 按本机重写）
+#   *.xcl      cspy 驱动 / 链接配置（含本机路径）
+# 工程设置本体仍然入库：*.ewp（编译 / 链接 options）、*.ewd（调试器设置）、
+# *.ewt、*.eww、*.icf —— 协作者 clone 后打开工程，设置与提交方一致。
+*.dbgdt
+*.dnx
+*.wsdt
+*.crun
+*.reggroups
+*.cspy.bat
+*.cspy.ps1
+*.jlink
+*.xcl
+'@
+
 function Write-Utf8Lf {
     param([string]$Path, [string]$Text)
     $norm = $Text -replace "`r`n", "`n"
@@ -174,7 +205,7 @@ function Get-ChipArrayLiteral {
 }
 
 function Add-GitignoreRules {
-    param([string]$GitignorePath, [string[]]$Rules)
+    param([string]$GitignorePath, [string[]]$Rules, [string[]]$Blocks = @())
     $existing = @()
     if (Test-Path -LiteralPath $GitignorePath) {
         $existing = @(Get-Content -LiteralPath $GitignorePath -Encoding UTF8 -ErrorAction SilentlyContinue)
@@ -187,15 +218,24 @@ function Add-GitignoreRules {
             $existing += $rule
         }
     }
-    if ($added.Count -gt 0 -and -not $DryRun) {
+    # 整块追加的规则（IAR 调试会话状态）：靠块首行标记判重，保证重复跑不重复写。
+    $text = if (Test-Path -LiteralPath $GitignorePath) {
+        (Get-Content -LiteralPath $GitignorePath -Raw -Encoding UTF8)
+    } else { '' }
+    $newBlocks = @()
+    foreach ($blk in $Blocks) {
+        $marker = @($blk -split "`n")[0]
+        if ($marker -and (-not $text.Contains($marker))) { $newBlocks += $blk }
+    }
+    if (($added.Count -gt 0 -or $newBlocks.Count -gt 0) -and -not $DryRun) {
         $block = "`n# ---- 本机生成物与不入库的大文件 ----`n"
         $block += "# 工程级 AGENTS.md 由生成脚本产出，随本机导入清单变化，入库后必然与仓库状态脱节。`n"
         $block += "# 厂商手册 PDF 单份几十 MB，克隆成本高且版权受限，不进版本库；`n"
         $block += "# 入库文档只写归属说明（见 docs\WRITEBACK_RULES.md 硬规则 7）。`n"
         $block += ($added -join "`n") + "`n"
-        $text = if (Test-Path -LiteralPath $GitignorePath) {
-            (Get-Content -LiteralPath $GitignorePath -Raw -Encoding UTF8)
-        } else { '' }
+        foreach ($blk in $newBlocks) {
+            $block += ($blk -replace "`r`n", "`n") + "`n"
+        }
         Write-Utf8Lf $GitignorePath ($text.TrimEnd("`n") + $block)
     }
     return $added
@@ -356,7 +396,7 @@ try {
         $result.warnings += '.gitignore 未改动（-NoGitignore）：本脚本改 .gitignore 是整体重写，白名单式或非 UTF-8 文件会被破坏'
     } else {
         $gi = Join-Path $projectDir '.gitignore'
-        $result.gitignore_added = Add-GitignoreRules $gi $GitignoreRules
+        $result.gitignore_added = Add-GitignoreRules $gi $GitignoreRules @($IarGitignoreBlock)
     }
 
     # 4) git init
