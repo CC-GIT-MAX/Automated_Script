@@ -18,7 +18,7 @@
 
 - 仓库里**每个**被脚本读 / 调的源文件，标仓库路径 + 部署时的运行时路径
 - 脚本**消费的**每个项目本地文件（如 `project.env.bat`、日报生成的目录）
-- 脚本**调用的**每个外部工具（IAR、PowerShell、Codex CLI）
+- 脚本**调用的**每个外部工具（IAR、PowerShell、agent CLI）
 - `依赖文件清单与移植` 段写明字面 `copy` / `xcopy` / PowerShell `Copy-Item` 命令，能在新机器上复现这个包
 - `移植后验证` 段写 3-6 条具体命令，验证包能工作
 

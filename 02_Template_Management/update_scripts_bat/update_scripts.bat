@@ -18,7 +18,7 @@ setlocal enabledelayedexpansion
 set "TEMPLATE_DIR=%~dp0"
 if "%TEMPLATE_DIR:~-1%"=="\" set "TEMPLATE_DIR=%TEMPLATE_DIR:~0,-1%"
 set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1"
-set "TMP_RESULT=%TEMP%\codex_update_result_%RANDOM%.txt"
+set "TMP_RESULT=%TEMP%\agent_update_result_%RANDOM%.txt"
 set "PROJECT_ROOT=%CD%"
 set "SCRIPTS_DIR=%PROJECT_ROOT%\.scripts"
 
@@ -27,12 +27,14 @@ set "FILE_BUILD_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\build_bat\build.bat
 set "FILE_BUILD_DST=%SCRIPTS_DIR%\build.bat"
 set "FILE_FLASH_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\flash_bat\flash.bat"
 set "FILE_FLASH_DST=%SCRIPTS_DIR%\flash.bat"
-set "FILE_RTTVIEWER_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat"
-set "FILE_RTTVIEWER_DST=%SCRIPTS_DIR%\rtt_viewer.bat"
 set "FILE_RTTLOGGER_SRC=%TEMPLATE_DIR%\..\..\01_Build_Automation\rtt_logger_bat\rtt_logger.bat"
 set "FILE_RTTLOGGER_DST=%SCRIPTS_DIR%\rtt_logger.bat"
 set "FILE_RTTLOGGER_PS1_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\rtt_logger_ps1\rtt_logger.ps1"
 set "FILE_RTTLOGGER_PS1_DST=%SCRIPTS_DIR%\lib\rtt_logger.ps1"
+set "FILE_RTT_CONF_CHECK_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\rtt_conf_check_ps1\rtt_conf_check.ps1"
+set "FILE_RTT_CONF_CHECK_DST=%SCRIPTS_DIR%\lib\rtt_conf_check.ps1"
+set "FILE_AGENT_CLI_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\agent_cli_ps1\agent_cli.ps1"
+set "FILE_AGENT_CLI_DST=%SCRIPTS_DIR%\lib\agent_cli.ps1"
 set "FILE_GENAGENTS_SRC=%TEMPLATE_DIR%\..\generate_agents_bat\generate_agents.bat"
 set "FILE_GENAGENTS_DST=%SCRIPTS_DIR%\generate_agents.bat"
 set "FILE_GENAGENTS_PS1_SRC=%TEMPLATE_DIR%\..\generate_agents_bat\generate_agents.ps1"
@@ -49,22 +51,14 @@ set "FILE_PRUNE_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\prune_logs_ps1\prun
 set "FILE_PRUNE_DST=%SCRIPTS_DIR%\lib\prune_logs.ps1"
 set "FILE_JLINK_RESULT_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\jlink_result_ps1\jlink_result.ps1"
 set "FILE_JLINK_RESULT_DST=%SCRIPTS_DIR%\lib\jlink_result.ps1"
-set "FILE_JLINK_DEVICE_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\jlink_device_ps1\jlink_device.ps1"
-set "FILE_JLINK_DEVICE_DST=%SCRIPTS_DIR%\lib\jlink_device.ps1"
 set "FILE_JLINK_RUN_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\jlink_run_ps1\jlink_run.ps1"
 set "FILE_JLINK_RUN_DST=%SCRIPTS_DIR%\lib\jlink_run.ps1"
+set "FILE_JLINK_INJECT_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\jlink_inject_ps1\jlink_inject.ps1"
+set "FILE_JLINK_INJECT_DST=%SCRIPTS_DIR%\lib\jlink_inject.ps1"
 set "FILE_IAR_LOG_CHECK_SRC=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\iar_log_check_ps1\iar_log_check.ps1"
 set "FILE_IAR_LOG_CHECK_DST=%SCRIPTS_DIR%\lib\iar_log_check.ps1"
-set "FILE_DAILY_SRC=%TEMPLATE_DIR%\..\daily_report_bat\daily_report.bat"
-set "FILE_DAILY_DST=%SCRIPTS_DIR%\daily_report.bat"
-set "FILE_WEEKLY_SRC=%TEMPLATE_DIR%\..\weekly_report_bat\weekly_report.bat"
-set "FILE_WEEKLY_DST=%SCRIPTS_DIR%\weekly_report.bat"
-set "FILE_WEEKLY_PS1_SRC=%TEMPLATE_DIR%\..\weekly_report_bat\weekly_report.ps1"
-set "FILE_WEEKLY_PS1_DST=%SCRIPTS_DIR%\weekly_report.ps1"
-set "FILE_MONTHLY_SRC=%TEMPLATE_DIR%\..\monthly_report_bat\monthly_report.bat"
-set "FILE_MONTHLY_DST=%SCRIPTS_DIR%\monthly_report.bat"
-set "FILE_MONTHLY_PS1_SRC=%TEMPLATE_DIR%\..\monthly_report_bat\monthly_report.ps1"
-set "FILE_MONTHLY_PS1_DST=%SCRIPTS_DIR%\monthly_report.ps1"
+set "FILE_WATCHER_SRC=%TEMPLATE_DIR%\..\..\04_File_Watcher\auto_build_watcher_ps1\auto_build_watcher.ps1"
+set "FILE_WATCHER_DST=%SCRIPTS_DIR%\auto_build_watcher.ps1"
 
 set "APPLY=0"
 set "DO_BACKUP=1"
@@ -92,6 +86,25 @@ if not exist "%SCRIPTS_DIR%" (
     set "EXIT_CODE=1"
     goto :DONE
 )
+REM ---- Manifest mode ----------------------------------------------------
+REM   Projects created with new_project.bat --profile carry a
+REM   .scripts\scripts.manifest. Sync only the scripts listed there (plus
+REM   their manifest requirements) instead of the legacy hardcoded list.
+if exist "%SCRIPTS_DIR%\scripts.manifest" (
+    set "MANIFEST_TOOL=%TEMPLATE_DIR%\..\script_manifest_tools\manifest_tools.ps1"
+    if not exist "!MANIFEST_TOOL!" (
+        echo [ERROR] Missing manifest helper: !MANIFEST_TOOL!
+        set "EXIT_CODE=1"
+        goto :DONE
+    )
+    set "PS_APPLY="
+    if "%APPLY%"=="1" set "PS_APPLY=-Apply"
+    set "PS_NOBACKUP="
+    if "%DO_BACKUP%"=="0" set "PS_NOBACKUP=-NoBackup"
+    powershell -NoProfile -ExecutionPolicy Bypass -File "!MANIFEST_TOOL!" -Action Sync -RepoRoot "%TEMPLATE_DIR%\..\.." -ProjectRoot "%PROJECT_ROOT%" !PS_APPLY! !PS_NOBACKUP!
+    set "EXIT_CODE=!ERRORLEVEL!"
+    goto :DONE
+)
 if not exist "%FILE_BUILD_SRC%" (
     echo [ERROR] Template incomplete. Missing build.bat.
     set "EXIT_CODE=1"
@@ -112,7 +125,7 @@ REM which would make the "N to update" count wrong. The expected count comes
 REM from the environment instead of a second hand-maintained list, so it
 REM cannot drift away from the file list above.
 set "EXPECTED_FILES=0"
-set "EXPECTED_TMP=%TEMP%\codex_update_expected.txt"
+set "EXPECTED_TMP=%TEMP%\agent_update_expected.txt"
 powershell -NoProfile -Command "(Get-ChildItem Env: | Where-Object { $_.Name -like 'FILE_*_DST' }).Count" > "!EXPECTED_TMP!" 2>&1
 set /p EXPECTED_FILES=<"!EXPECTED_TMP!"
 if "!EXPECTED_FILES!"=="" set "EXPECTED_FILES=0"
@@ -122,9 +135,10 @@ set "APPLIED_COUNT=0"
 echo Scanning for differences...
 call :CHECK_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
 call :CHECK_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
-call :CHECK_ONE "%FILE_RTTVIEWER_SRC%" "%FILE_RTTVIEWER_DST%" "rtt_viewer.bat"
 call :CHECK_ONE "%FILE_RTTLOGGER_SRC%" "%FILE_RTTLOGGER_DST%" "rtt_logger.bat"
 call :CHECK_ONE "%FILE_RTTLOGGER_PS1_SRC%" "%FILE_RTTLOGGER_PS1_DST%" "lib\rtt_logger.ps1"
+call :CHECK_ONE "%FILE_RTT_CONF_CHECK_SRC%" "%FILE_RTT_CONF_CHECK_DST%" "lib\rtt_conf_check.ps1"
+call :CHECK_ONE "%FILE_AGENT_CLI_SRC%" "%FILE_AGENT_CLI_DST%" "lib\agent_cli.ps1"
 call :CHECK_ONE "%FILE_GENAGENTS_SRC%" "%FILE_GENAGENTS_DST%" "generate_agents.bat"
 call :CHECK_ONE "%FILE_GENAGENTS_PS1_SRC%" "%FILE_GENAGENTS_PS1_DST%" "generate_agents.ps1"
 call :CHECK_ONE "%FILE_GENAGENTS_TPL_SRC%" "%FILE_GENAGENTS_TPL_DST%" "agents_template.md"
@@ -133,14 +147,10 @@ call :CHECK_ONE "%FILE_FIX_SRC%" "%FILE_FIX_DST%" "fix_build.bat"
 call :CHECK_ONE "%FILE_COMMON_SRC%" "%FILE_COMMON_DST%" "lib\common.bat"
 call :CHECK_ONE "%FILE_PRUNE_SRC%" "%FILE_PRUNE_DST%" "lib\prune_logs.ps1"
 call :CHECK_ONE "%FILE_JLINK_RESULT_SRC%" "%FILE_JLINK_RESULT_DST%" "lib\jlink_result.ps1"
-call :CHECK_ONE "%FILE_JLINK_DEVICE_SRC%" "%FILE_JLINK_DEVICE_DST%" "lib\jlink_device.ps1"
 call :CHECK_ONE "%FILE_JLINK_RUN_SRC%" "%FILE_JLINK_RUN_DST%" "lib\jlink_run.ps1"
+call :CHECK_ONE "%FILE_JLINK_INJECT_SRC%" "%FILE_JLINK_INJECT_DST%" "lib\jlink_inject.ps1"
 call :CHECK_ONE "%FILE_IAR_LOG_CHECK_SRC%" "%FILE_IAR_LOG_CHECK_DST%" "lib\iar_log_check.ps1"
-call :CHECK_ONE "%FILE_DAILY_SRC%" "%FILE_DAILY_DST%" "daily_report.bat"
-call :CHECK_ONE "%FILE_WEEKLY_SRC%" "%FILE_WEEKLY_DST%" "weekly_report.bat"
-call :CHECK_ONE "%FILE_WEEKLY_PS1_SRC%" "%FILE_WEEKLY_PS1_DST%" "weekly_report.ps1"
-call :CHECK_ONE "%FILE_MONTHLY_SRC%" "%FILE_MONTHLY_DST%" "monthly_report.bat"
-call :CHECK_ONE "%FILE_MONTHLY_PS1_SRC%" "%FILE_MONTHLY_PS1_DST%" "monthly_report.ps1"
+call :CHECK_ONE "%FILE_WATCHER_SRC%" "%FILE_WATCHER_DST%" "auto_build_watcher.ps1"
 REM ---- Self-check: the comparison pass must have covered every file ----
 if !CHECKED_COUNT! NEQ !EXPECTED_FILES! (
     echo [FAIL] The comparison pass processed !CHECKED_COUNT! of !EXPECTED_FILES! files.
@@ -174,9 +184,10 @@ if %DO_BACKUP%==1 (
     echo Backing up current scripts to .scripts\backup\!TS!\ ...
     if exist "%FILE_BUILD_DST%" copy /Y "%FILE_BUILD_DST%" "!BACKUP_DIR!\build.bat" > nul
     if exist "%FILE_FLASH_DST%" copy /Y "%FILE_FLASH_DST%" "!BACKUP_DIR!\flash.bat" > nul
-    if exist "%FILE_RTTVIEWER_DST%" copy /Y "%FILE_RTTVIEWER_DST%" "!BACKUP_DIR!\rtt_viewer.bat" > nul
     if exist "%FILE_RTTLOGGER_DST%" copy /Y "%FILE_RTTLOGGER_DST%" "!BACKUP_DIR!\rtt_logger.bat" > nul
     if exist "%FILE_RTTLOGGER_PS1_DST%" copy /Y "%FILE_RTTLOGGER_PS1_DST%" "!BACKUP_DIR!\lib\rtt_logger.ps1" > nul
+    if exist "%FILE_RTT_CONF_CHECK_DST%" copy /Y "%FILE_RTT_CONF_CHECK_DST%" "!BACKUP_DIR!\lib\rtt_conf_check.ps1" > nul
+    if exist "%FILE_AGENT_CLI_DST%" copy /Y "%FILE_AGENT_CLI_DST%" "!BACKUP_DIR!\lib\agent_cli.ps1" > nul
     if exist "%FILE_GENAGENTS_DST%" copy /Y "%FILE_GENAGENTS_DST%" "!BACKUP_DIR!\generate_agents.bat" > nul
     if exist "%FILE_GENAGENTS_PS1_DST%" copy /Y "%FILE_GENAGENTS_PS1_DST%" "!BACKUP_DIR!\generate_agents.ps1" > nul
     if exist "%FILE_GENAGENTS_TPL_DST%" copy /Y "%FILE_GENAGENTS_TPL_DST%" "!BACKUP_DIR!\agents_template.md" > nul
@@ -185,23 +196,20 @@ if %DO_BACKUP%==1 (
     if exist "%FILE_COMMON_DST%" copy /Y "%FILE_COMMON_DST%" "!BACKUP_DIR!\lib\common.bat" > nul
     if exist "%FILE_PRUNE_DST%" copy /Y "%FILE_PRUNE_DST%" "!BACKUP_DIR!\lib\prune_logs.ps1" > nul
     if exist "%FILE_JLINK_RESULT_DST%" copy /Y "%FILE_JLINK_RESULT_DST%" "!BACKUP_DIR!\lib\jlink_result.ps1" > nul
-    if exist "%FILE_JLINK_DEVICE_DST%" copy /Y "%FILE_JLINK_DEVICE_DST%" "!BACKUP_DIR!\lib\jlink_device.ps1" > nul
     if exist "%FILE_JLINK_RUN_DST%" copy /Y "%FILE_JLINK_RUN_DST%" "!BACKUP_DIR!\lib\jlink_run.ps1" > nul
+    if exist "%FILE_JLINK_INJECT_DST%" copy /Y "%FILE_JLINK_INJECT_DST%" "!BACKUP_DIR!\lib\jlink_inject.ps1" > nul
     if exist "%FILE_IAR_LOG_CHECK_DST%" copy /Y "%FILE_IAR_LOG_CHECK_DST%" "!BACKUP_DIR!\lib\iar_log_check.ps1" > nul
-    if exist "%FILE_DAILY_DST%" copy /Y "%FILE_DAILY_DST%" "!BACKUP_DIR!\daily_report.bat" > nul
-    if exist "%FILE_WEEKLY_DST%" copy /Y "%FILE_WEEKLY_DST%" "!BACKUP_DIR!\weekly_report.bat" > nul
-    if exist "%FILE_WEEKLY_PS1_DST%" copy /Y "%FILE_WEEKLY_PS1_DST%" "!BACKUP_DIR!\weekly_report.ps1" > nul
-    if exist "%FILE_MONTHLY_DST%" copy /Y "%FILE_MONTHLY_DST%" "!BACKUP_DIR!\monthly_report.bat" > nul
-    if exist "%FILE_MONTHLY_PS1_DST%" copy /Y "%FILE_MONTHLY_PS1_DST%" "!BACKUP_DIR!\monthly_report.ps1" > nul
+    if exist "%FILE_WATCHER_DST%" copy /Y "%FILE_WATCHER_DST%" "!BACKUP_DIR!\auto_build_watcher.ps1" > nul
     if exist "%SCRIPTS_DIR%\project.env.bat" copy /Y "%SCRIPTS_DIR%\project.env.bat" "!BACKUP_DIR!\project.env.bat" > nul
 )
 
 echo Applying changes...
 call :APPLY_ONE "%FILE_BUILD_SRC%" "%FILE_BUILD_DST%" "build.bat"
 call :APPLY_ONE "%FILE_FLASH_SRC%" "%FILE_FLASH_DST%" "flash.bat"
-call :APPLY_ONE "%FILE_RTTVIEWER_SRC%" "%FILE_RTTVIEWER_DST%" "rtt_viewer.bat"
 call :APPLY_ONE "%FILE_RTTLOGGER_SRC%" "%FILE_RTTLOGGER_DST%" "rtt_logger.bat"
 call :APPLY_ONE "%FILE_RTTLOGGER_PS1_SRC%" "%FILE_RTTLOGGER_PS1_DST%" "lib\rtt_logger.ps1"
+call :APPLY_ONE "%FILE_RTT_CONF_CHECK_SRC%" "%FILE_RTT_CONF_CHECK_DST%" "lib\rtt_conf_check.ps1"
+call :APPLY_ONE "%FILE_AGENT_CLI_SRC%" "%FILE_AGENT_CLI_DST%" "lib\agent_cli.ps1"
 call :APPLY_ONE "%FILE_GENAGENTS_SRC%" "%FILE_GENAGENTS_DST%" "generate_agents.bat"
 call :APPLY_ONE "%FILE_GENAGENTS_PS1_SRC%" "%FILE_GENAGENTS_PS1_DST%" "generate_agents.ps1"
 call :APPLY_ONE "%FILE_GENAGENTS_TPL_SRC%" "%FILE_GENAGENTS_TPL_DST%" "agents_template.md"
@@ -210,14 +218,10 @@ call :APPLY_ONE "%FILE_FIX_SRC%" "%FILE_FIX_DST%" "fix_build.bat"
 call :APPLY_ONE "%FILE_COMMON_SRC%" "%FILE_COMMON_DST%" "lib\common.bat"
 call :APPLY_ONE "%FILE_PRUNE_SRC%" "%FILE_PRUNE_DST%" "lib\prune_logs.ps1"
 call :APPLY_ONE "%FILE_JLINK_RESULT_SRC%" "%FILE_JLINK_RESULT_DST%" "lib\jlink_result.ps1"
-call :APPLY_ONE "%FILE_JLINK_DEVICE_SRC%" "%FILE_JLINK_DEVICE_DST%" "lib\jlink_device.ps1"
 call :APPLY_ONE "%FILE_JLINK_RUN_SRC%" "%FILE_JLINK_RUN_DST%" "lib\jlink_run.ps1"
+call :APPLY_ONE "%FILE_JLINK_INJECT_SRC%" "%FILE_JLINK_INJECT_DST%" "lib\jlink_inject.ps1"
 call :APPLY_ONE "%FILE_IAR_LOG_CHECK_SRC%" "%FILE_IAR_LOG_CHECK_DST%" "lib\iar_log_check.ps1"
-call :APPLY_ONE "%FILE_DAILY_SRC%" "%FILE_DAILY_DST%" "daily_report.bat"
-call :APPLY_ONE "%FILE_WEEKLY_SRC%" "%FILE_WEEKLY_DST%" "weekly_report.bat"
-call :APPLY_ONE "%FILE_WEEKLY_PS1_SRC%" "%FILE_WEEKLY_PS1_DST%" "weekly_report.ps1"
-call :APPLY_ONE "%FILE_MONTHLY_SRC%" "%FILE_MONTHLY_DST%" "monthly_report.bat"
-call :APPLY_ONE "%FILE_MONTHLY_PS1_SRC%" "%FILE_MONTHLY_PS1_DST%" "monthly_report.ps1"
+call :APPLY_ONE "%FILE_WATCHER_SRC%" "%FILE_WATCHER_DST%" "auto_build_watcher.ps1"
 REM ---- Self-check: the apply pass must have covered every file too ----
 if !APPLIED_COUNT! NEQ !EXPECTED_FILES! (
     echo [FAIL] The apply pass processed !APPLIED_COUNT! of !EXPECTED_FILES! files.

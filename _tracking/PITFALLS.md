@@ -954,3 +954,33 @@ set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\co
   `.gitignore` 不写 RTT 规则；加 `--force-rtt-stub` 恢复生成。另测
   `rtt\SEGGER_RTT.h`（旧布局）同样被识别，且不会被 stub 覆盖。
 
+## 36. cmd 延迟展开吃掉 `!` —— `.gitignore` 白名单"写了但没生效"
+
+- **Symptom**: `.gitignore` 里明明写了 `!/.scripts/agents.imports.txt`，
+  `git ls-files` 里那个文件却仍然不在；或者回读 `.gitignore` 看到的是 `/.scripts`
+  而不是 `!/.scripts`。白名单规则**看起来写了，实际静默失效** ——
+  而且脚本全程 exit 0，没有任何报错。
+- **Root cause**: 批处理脚本主体开了 `setlocal enabledelayedexpansion`
+  （脚本里到处用 `!VAR!` 展开）。在这个上下文里，`echo !/.scripts` 中的 `!`
+  被当成延迟展开的起始符，后面又没有配对的 `!`，于是**整段 `!` 被吞掉**，
+  写出去的是 `/.scripts`。`findstr /X /C:"!/.scripts"` 同样受影响 ——
+  匹配串里的 `!` 也会被吃掉，于是"判重"永远判不中，规则会被反复追加。
+- **Prevention**:
+  - 凡是**要写字面 `!` 的行**（`.gitignore` 白名单、`echo` 出来的 `!`），
+    必须放在 `setlocal DisableDelayedExpansion` 段里，`endlocal` 之后恢复。
+  - 别把 `!` 行挪到 `endlocal` 之后 —— 那就又回到延迟展开生效的老坑。
+  - 写完立刻**回读文件**核对，别相信"脚本跑过了"。
+- **Safe pattern**:
+
+  ```bat
+  setlocal DisableDelayedExpansion
+  findstr /X /C:"!/.scripts" "%GITIGNORE%" > nul 2>&1
+  if errorlevel 1 echo !/.scripts>> "%GITIGNORE%"
+  endlocal
+  ```
+
+- **验证**: `type .gitignore | findstr "!"` 能看到 `!` 开头的行，
+  再用 `git ls-files .scripts` 确认入库的只有白名单里那两个清单。
+  本仓库真实 bug（2026-12-15 session）：`new_project.bat` 的 `.gitignore` 段
+  最初在延迟展开开启状态下写白名单，`!` 全被吃掉、规则静默失效。
+

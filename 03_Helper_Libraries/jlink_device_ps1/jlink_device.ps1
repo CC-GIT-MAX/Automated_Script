@@ -48,11 +48,11 @@ if ($Device.Trim() -eq '') {
     exit 3
 }
 
-$tmpScript = Join-Path $env:TEMP ("codex_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".jlink")
-$tmpList   = Join-Path $env:TEMP ("codex_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".txt")
-$tmpOut    = Join-Path $env:TEMP ("codex_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".out")
-$tmpErr    = Join-Path $env:TEMP ("codex_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".err")
-$tmpIn     = Join-Path $env:TEMP ("codex_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".in")
+$tmpScript = Join-Path $env:TEMP ("agent_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".jlink")
+$tmpList   = Join-Path $env:TEMP ("agent_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".txt")
+$tmpOut    = Join-Path $env:TEMP ("agent_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".out")
+$tmpErr    = Join-Path $env:TEMP ("agent_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".err")
+$tmpIn     = Join-Path $env:TEMP ("agent_jlink_devlist_" + [Guid]::NewGuid().ToString('N') + ".in")
 
 try {
     # "ExpDevList" dumps the DLL's device list; no target is touched.

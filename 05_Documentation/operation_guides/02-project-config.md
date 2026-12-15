@@ -58,7 +58,7 @@ warning / error 数。编译后如果 warning 变多、或者有 error，`build.
 |---|---|---|
 | `JLINK_BIN` | `JLink.exe`（J-Link **Commander**） | `flash.bat` 用 `-CommanderScript` 驱动它烧录 —— **必须是 Commander** |
 | `JLINK_JFLASH` | `JFlash.exe`（J-Flash GUI） | 人工烧录用，脚本不调用 |
-| `JLINK_RTT_VIEWER` | `JLinkRTTViewer.exe` | `.scripts\rtt_viewer.bat` 拉起它看实时 RTT 输出 |
+| `JLINK_RTT_VIEWER` | `JLinkRTTViewer.exe` | （可选）手工打开 `JLinkRTTViewer.exe` 看实时 RTT 输出；模板不提供 rtt_viewer.bat |
 
 把 `JLINK_BIN` 指到 `JFlash.exe` 会让 `flash.bat` 直接失效：J-Flash 不认 `-autoconnect` / `-CommanderScript`，要用它得先做 `.jflash` 工程文件。
 
@@ -112,7 +112,7 @@ set "AGENTS_NOTES="
 
 ```powershell
 .\.scripts\generate_agents.bat             # 只按配置重新生成
-.\.scripts\generate_agents.bat --codex     # 生成 + 让 Codex 用 codebase-onboarding 补齐代码分析段
+.\.scripts\generate_agents.bat --agent     # 生成 + 让 Codex 用 codebase-onboarding 补齐代码分析段
 ```
 
 详见[新项目快速指引](00-quick-start.md#第-3-步--填-projectenvbat-里的-agents_-字段2-分钟)。

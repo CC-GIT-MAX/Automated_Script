@@ -2,20 +2,20 @@
 
 ## 用途
 
-采集日期范围内的日报，通过 Codex 去重、分类并生成周报。用户运行 `.bat`；同目录 `.ps1` 是内部实现。
+采集日期范围内的日报，通过 agent 去重、分类并生成周报。用户运行 `.bat`；同目录 `.ps1` 是内部实现。
 
 ## 前置条件
 
 - 先创建至少一篇日报。
-- 使用 Codex 模式时，`codex` 命令可用。
+- 使用 agent 模式时，`.scripts\lib\agent_cli.ps1` 能解析到当前 harness 的 CLI（`-CheckOnly` 返回 0）。
 
 ## 命令
 
 ```powershell
 .\.scripts\weekly_report.bat
 .\.scripts\weekly_report.bat --from 2026-07-13 --to 2026-07-19
-.\.scripts\weekly_report.bat --no-codex
-.\.scripts\weekly_report.bat --from 2026-07-13 --to 2026-07-19 --no-codex
+.\.scripts\weekly_report.bat --no-agent
+.\.scripts\weekly_report.bat --from 2026-07-13 --to 2026-07-19 --no-agent
 ```
 
 | 参数 | 作用 |
@@ -23,15 +23,15 @@
 | 无参数 | 当前周，周一到周日 |
 | `--from YYYY-MM-DD` | 起始日期 |
 | `--to YYYY-MM-DD` | 结束日期 |
-| `--no-codex` | 不调用 Codex，生成手动汇总模板 |
+| `--no-agent` | 不调用 agent，生成手动汇总模板 |
 
 ## 推荐首次验证
 
 ```powershell
-.\.scripts\weekly_report.bat --no-codex
+.\.scripts\weekly_report.bat --no-agent
 ```
 
-确认日报数量和日期正确后，再去掉 `--no-codex`。
+确认日报数量和日期正确后，再去掉 `--no-agent`。
 
 ## 输出
 
@@ -45,7 +45,7 @@
 
 - `No daily reports directory`：先运行日报脚本。
 - 找到 0 篇日报：检查文件日期和 `--from/--to`。
-- Codex 失败：先用 `--no-codex` 保证模板可生成，再检查 Codex 登录和网络。
+- agent 失败：先用 `--no-agent` 保证模板可生成，再检查 agent 登录和网络。
 - 不要直接运行 `weekly_report.ps1`，除非调试内部参数绑定。
 
 ## 依赖文件清单与移植
@@ -80,10 +80,10 @@ test -f .scripts\weekly_report.ps1                REM PowerShell 伴生脚本与
 test -f .scripts\lib\common.bat                  REM 环境加载器存在
 test -f .scripts\project.env.bat                 REM 配置存在
 .scripts\daily_report 2026-07-15                 REM 先准备一篇日报
-.scripts\weekly_report --no-codex --from 2026-07-15 --to 2026-07-15   REM 模板路径可用
-.scripts\weekly_report --no-codex                REM 默认本周范围可用
+.scripts\weekly_report --no-agent --from 2026-07-15 --to 2026-07-15   REM 模板路径可用
+.scripts\weekly_report --no-agent                REM 默认本周范围可用
 dir .scripts\reports\weekly                      REM 输出文件存在
 ```
 
-外部工具：PowerShell 5.1+、`codex` CLI（除非使用 `--no-codex`）。
+外部工具：PowerShell 5.1+、当前 harness 的 agent CLI（`mcode`/`codex`/`claude`/`dsh`，除非使用 `--no-agent`）。
 

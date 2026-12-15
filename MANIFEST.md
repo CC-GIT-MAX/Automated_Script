@@ -10,6 +10,8 @@
 | `README.md` | 仓库总览与快速链接 |
 | `_REPOSITORY_STRUCTURE.md` | 仓库如何组织、如何新增脚本 |
 | `MANIFEST.md` | 本文件 |
+| `SCRIPT_LIBRARY.md` | 脚本库统一管理与 AI 检索目录（检索流程、入库准入、profile、脚本目录） |
+| `script_manifest.json` | 机器可读脚本清单（scripts / profiles / requires） |
 | `.gitignore` | git 忽略规则 |
 
 ## 01_Build_Automation/
@@ -22,8 +24,6 @@
 | `fix_build_bat/AGENTS.md` | `fix_build.bat` 手册 |
 | `flash_bat/flash.bat` | 用 JLink.exe 把 IAR 镜像烧录到芯片，抓日志 |
 | `flash_bat/AGENTS.md` | `flash.bat` 手册 |
-| `rtt_viewer_bat/rtt_viewer.bat` | 拉起 JLinkRTTViewer 看实时 RTT 输出 |
-| `rtt_viewer_bat/AGENTS.md` | `rtt_viewer.bat` 手册 |
 | `rtt_logger_bat/rtt_logger.bat` | 用官方 `JLinkRTTLogger.exe` 把实板 RTT 输出录成文件 |
 | `rtt_logger_bat/AGENTS.md` | `rtt_logger.bat` 手册 |
 
@@ -42,6 +42,14 @@
 | `update_scripts_bat/AGENTS.md` | `update_scripts.bat` 手册 |
 | `update_bat/update.bat` | 项目内调用 `update_scripts.bat` 的薄包装 |
 | `update_bat/AGENTS.md` | `update.bat` 手册 |
+| `script_manifest_tools/manifest_tools.ps1` | 解析根 `script_manifest.json`：按 profile 部署脚本、按项目 `scripts.manifest` 同步 |
+| `script_manifest_tools/AGENTS.md` | 清单工具手册 |
+| `project_docs_scaffold/scaffold_project_docs.ps1` | 新工程接入文档体系：建 `docs\` 骨架、git init、登记路由表、跑聚合 |
+| `project_docs_scaffold/audit_project_docs.ps1` | 文档体系入库自查（绝对路径 / 工程外路径 / 死链 / 聚合幂等） |
+| `project_docs_scaffold/AGENTS.md` | 接入脚手架手册 |
+| `project_docs_scaffold/templates/PRECHECK_CHECKLIST.md` | 上板前判据四问卡片模板（`agents_template.md` §10 引用） |
+| `project_docs_scaffold/templates/NOTES.md` | `文件:行号 → 结论` 读码笔记模板（`agents_template.md` §10 引用） |
+| `project_docs_scaffold/templates/*.md` | 其余文档模板（INDEX / STATUS / DECISIONS / KNOWN_ISSUES / WRITEBACK_RULES）与 `PROJECT_META.psd1` |
 
 ## 03_Helper_Libraries/
 
@@ -61,6 +69,10 @@
 | `jlink_device_ps1/AGENTS.md` | `jlink_device.ps1` 手册 |
 | `jlink_run_ps1/jlink_run.ps1` | 跑 J-Link Commander 会话，带硬超时（防弹框挂死） |
 | `jlink_run_ps1/AGENTS.md` | `jlink_run.ps1` 手册 |
+| `jlink_inject_ps1/jlink_inject.ps1` | 运行时故障注入：按地址/值/延迟写 32 位寄存器（参数化 jlink 会话） |
+| `jlink_inject_ps1/AGENTS.md` | `jlink_inject.ps1` 手册 |
+| `agent_cli_ps1/agent_cli.ps1` | 按当前 harness（mcode/codex/claude/dsh）调用对应 agent CLI |
+| `agent_cli_ps1/AGENTS.md` | `agent_cli.ps1` 手册 |
 | `iar_log_check_ps1/iar_log_check.ps1` | 编译质量门禁：读 IAR 日志比对 warning/error 基线 |
 | `iar_log_check_ps1/AGENTS.md` | `iar_log_check.ps1` 手册 |
 | `rtt_logger_ps1/rtt_logger.ps1` | 起 RTT Logger 限时录制，并判定"连上没 / 有没有数据" |
@@ -88,6 +100,7 @@
 | `templates/rtt/segger_rtt_stub.c` | RTT stub 实现（需要替换为官方 SEGGER_RTT） |
 | `templates/rtt/rtt_config.h.example` | per-project RTT 配置模板 |
 | `templates/AGENTS.md` | `templates` 目录手册 |
+| `templates/agents.imports.txt` | 每个项目根 `AGENTS.md` 内联引用的共享规则入口 |
 | `operation_guides/11-flash.md` | 烧录 + JLink RTT Viewer 操作流程 |
 | `operation_guides/12-self-driven-flow.md` | codex 自驱工作流操作流程 |
 | `agent_integration/AGENTS.md` | agent 集成目录总览 |

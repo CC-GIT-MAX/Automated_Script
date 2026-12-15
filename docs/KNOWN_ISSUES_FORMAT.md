@@ -364,8 +364,12 @@ set "AGENTS_IMPORTS=<工作区根>\shared\chips\GD32A511\KNOWN_ISSUES_SUMMARY.md
 
 > **`AGENTS.md` 是本机生成物，不入库。**
 > 它内联的文档快照随本机的导入清单变化，入库后必然与仓库状态脱节。
-> 在工程的 `.gitignore` 里加一行 `/AGENTS.md`，
-> 别人 clone 后跑一次 `.scripts\generate_agents.bat` 就能重新生成
+> 在工程的 `.gitignore` 里加一行 `/AGENTS.md`。
+>
+> ⚠️ **`.scripts\` 同样不入库**（只有 `agents.imports.txt` 这份团队共享清单入库）：
+> 脚本真源在脚本仓 `Automated_Script_Summary`，工程里的是安装副本，入库必然漂移。
+> 别人 clone 后要先从脚本仓安装脚本栈（`new_project.bat --profile <name[,name...]>`），
+> 再跑一次 `.scripts\generate_agents.bat` 生成 AGENTS.md
 > （缺 `project.env.bat` 也能生成，只用仓库内的 `agents.imports.txt`）。
 
 > ⚠️ `generate_agents.ps1` 用 `WriteAllText` **全量覆盖** `AGENTS.md`，

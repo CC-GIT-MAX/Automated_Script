@@ -1,6 +1,6 @@
 # project_docs_scaffold — 新工程接入
 
-把一个新工程接进本工作区的**文档体系**：建 `docs\`、写六份文档骨架、
+把一个新工程接进本工作区的**文档体系**：建 `docs\`、写七份文档骨架、
 建 git 仓、在工作区 `AGENTS.md` 登记路由表、刷新芯片级派生视图。
 
 对应工作区总纲 `docs\WORKSPACE_MANAGEMENT.md` §10「新工程接入清单」。
@@ -22,8 +22,8 @@
 |---|---|
 | `scaffold_project_docs.ps1` | 接入实现（建结构、写文档、git init、登记路由表、跑聚合） |
 | `audit_project_docs.ps1` | 入库自查（绝对路径 / 工程外路径 / 死链 / 聚合幂等） |
-| `templates\*.md` | 五份文档骨架（`INDEX` / `STATUS` / `DECISIONS` / `KNOWN_ISSUES` / `WRITEBACK_RULES`） |
-| `templates\PROJECT_META.psd1` | 芯片归属声明（第六份文件，聚合脚本按它分组） |
+| `templates\*.md` | 七份文档骨架（`INDEX` / `STATUS` / `DECISIONS` / `KNOWN_ISSUES` / `WRITEBACK_RULES` / `PRECHECK_CHECKLIST` / `NOTES`） |
+| `templates\PROJECT_META.psd1` | 芯片归属声明（第八份文件，聚合脚本按它分组） |
 
 ## 用法
 
@@ -75,7 +75,7 @@ pwsh -NoProfile -File audit_project_docs.ps1 `
 | 谁 | 管什么 |
 |---|---|
 | `new_project.bat` | `.scripts\` 自动化栈、日志目录等**运行期**产物 |
-| `scaffold_project_docs.ps1` | `docs\` 六份文档、`/AGENTS.md` 与 `/docs/UM-*.pdf` 两条 **入库红线** 规则 |
+| `scaffold_project_docs.ps1` | `docs\` 七份文档、`/AGENTS.md` 与 `/docs/UM-*.pdf` 两条 **入库红线** 规则 |
 
 两边的 `.gitignore` 写入都用"整行精确匹配"判重（`findstr /X` 同款），
 各写各的规则，不会互相覆盖。

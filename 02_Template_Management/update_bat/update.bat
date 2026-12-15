@@ -16,8 +16,8 @@ REM
 REM  Override it per shell with
 REM      set TEMPLATE_DIR=path-to-the-folder-holding-update_scripts.bat
 REM
-REM  Usage (from project root):
-REM      .scripts\update [--apply] [--no-backup]
+REM  Usage (from any working directory):
+REM      <project>\.scripts\update [--apply] [--no-backup]
 REM ============================================================
 
 set "EXIT_CODE=0"
@@ -40,8 +40,18 @@ if not exist "%TEMPLATE_DIR%\update_scripts.bat" (
     goto :DONE
 )
 
+REM Always enter the project root so update_scripts.bat sees %CD% as the
+REM project root, no matter where this wrapper was started from (for example
+REM Explorer double-click or another working directory).
+pushd "%~dp0.." >nul 2>&1
+if errorlevel 1 (
+    echo [ERROR] Could not enter the project root from "%~dp0..".
+    set "EXIT_CODE=1"
+    goto :DONE
+)
 call "%TEMPLATE_DIR%\update_scripts.bat" %*
 set "EXIT_CODE=%ERRORLEVEL%"
+popd >nul 2>&1
 goto :DONE
 
 REM ---- Locate the template by walking up from this script ------------

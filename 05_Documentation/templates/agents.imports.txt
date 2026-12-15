@@ -1,0 +1,13 @@
+# AGENTS.md 内联清单（团队共享，随仓库入库）
+#
+# 一行一个路径，相对工程根；# 开头为注释。
+# 由 .scripts\generate_agents.ps1 读取，生成时内联进 AGENTS.md。
+# 相对路径在每台机器上都有效，AGENTS.md 入库后别人 clone 即可用。
+#
+# 注意：
+#   - 本机绝对路径不要写在这里（project.env.bat 的 AGENTS_IMPORTS 是本机私有的，
+#     且已被 .gitignore 排除；写死绝对路径会让别人看到悬空引用）
+#   - 只放"团队约定"的文件：写回规则、团队编码规范、跨工程共享清单
+#
+# 示例（文档体系 scaffold 完成后取消注释）：
+# docs\WRITEBACK_RULES.md

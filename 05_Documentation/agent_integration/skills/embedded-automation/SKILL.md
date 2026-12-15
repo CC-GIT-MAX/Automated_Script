@@ -1,6 +1,6 @@
 ---
 name: embedded-automation
-description: Use when building, compiling, flashing, verifying, or observing an embedded IAR/J-Link project through the project's .scripts stack (build.bat, flash.bat, rtt_logger.bat, rtt_viewer.bat, report scripts). Trigger on requests like "编译一下/构建工程/build the firmware", "烧录/烧写/下载固件到板子/flash", "校验镜像/verify", "抓实板打印/录 RTT 日志/看板上输出", "生成日报周报月报", "给新项目装脚本". Prefer the structured MCP tools build_project / flash_project_image / capture_rtt_logs when they are available, and fall back to running the .scripts commands directly otherwise. NOT for serial console log streaming (use the embedded-flash MCP open_serial/read_serial) and not for GUI-only RTT observation beyond rtt_viewer.bat.
+description: Use when building, compiling, flashing, verifying, or observing an embedded IAR/J-Link project through the project's .scripts stack (build.bat, flash.bat, rtt_logger.bat, report scripts). Trigger on requests like "编译一下/构建工程/build the firmware", "烧录/烧写/下载固件到板子/flash", "校验镜像/verify", "抓实板打印/录 RTT 日志/看板上输出", "生成日报周报月报", "给新项目装脚本". Prefer the structured MCP tools build_project / flash_project_image / capture_rtt_logs when they are available, and fall back to running the .scripts commands directly otherwise. NOT for serial console log streaming (use the embedded-flash MCP open_serial/read_serial) and not for GUI-only RTT observation.
 ---
 
 # Embedded Automation (IAR + J-Link 脚本栈)
@@ -28,7 +28,7 @@ description: Use when building, compiling, flashing, verifying, or observing an 
 |---|---|---|
 | 编译工程 | `.scripts\build.bat build` | `[OK]  Build succeeded.`，退出码 0 |
 | 清理 / 全量重建 / 增量 | `.scripts\build.bat clean` / `rebuild` / `make` | 退出码 0 |
-| 编译失败想让 Codex 自动修 | `.scripts\fix_build.bat 1` | `[OK] Build passed after N attempts.`（**会改源码**，改完必须看 `git diff`） |
+| 编译失败想让 agent 自动修 | `.scripts\fix_build.bat 1` | `[OK] Build passed after N attempts.`（**会改源码**，改完必须看 `git diff`） |
 | 保存即自动编译 | `.scripts\auto_build_watcher.ps1` | `Watching for file changes...` |
 
 退出码：`0` 成功 / `1` 失败 / `3` 配置或路径错 / `4` 找不到 IAR 工程 /
@@ -65,7 +65,6 @@ description: Use when building, compiling, flashing, verifying, or observing an 
 |---|---|---|
 | 把实板打印录成文件 | `.scripts\rtt_logger.bat --duration 30` | `[OK] RTT capture finished.`，产出 `logs\rtt_<ts>.log` |
 | 边看边抓（指定文件/通道） | `.scripts\rtt_logger.bat --duration 30 --channel 0 --out logs\run.log` | 同上 |
-| 人工看实时窗口 | `.scripts\rtt_viewer.bat` | `[OK] RTT viewer launched.` |
 
 `rtt_logger.bat` 退出码：`0` 录到数据 / `1` logger 程序没配 / `2` 目标上没有 RTT 控制块 /
 `3` 连上了但窗口内无数据 / `4` 没生成文件。录到的是**录制窗口内**的数据；目标复位后清空。
@@ -76,8 +75,20 @@ description: Use when building, compiling, flashing, verifying, or observing an 
 |---|---|---|
 | 今日日报 | `.scripts\daily_report.bat` | `[OK] Created ...\reports\daily\<日期>.md` |
 | 追加一行日报 | `.scripts\daily_report.bat --append "改完了 CAN 唤醒"` | `[OK] Appended to ...` |
-| 周报 | `.scripts\weekly_report.bat`（`--from` / `--to` / `--no-codex`） | `[OK] Generated ...\reports\weekly\...` |
+| 周报 | `.scripts\weekly_report.bat`（`--from` / `--to` / `--no-agent`） | `[OK] Generated ...\reports\weekly\...` |
 | 月报 | `.scripts\monthly_report.bat 2026-07` | `[OK] Generated ...\reports\monthly\monthly_2026-07.md` |
+
+### 故障注入类
+
+| 需求 | 调什么 | 成功判据 |
+|---|---|---|
+| 运行时改一个 32 位寄存器（造故障、验恢复） | `.scripts\lib\jlink_inject.ps1 -Addr <地址> -Value <值>` | 回读值与写入一致 |
+
+- `-AtMs <毫秒>` 指定写入延迟，`-Reset` 写完复位目标。
+- **注入期间探针被占**，不能并行跑 `rtt_logger` / `flash.bat`，只能串行。
+- 地址和值放参数里，不要改脚本。
+- `jlink_inject.ps1` 只在 **profile `jlink-inject`** 下才部署；项目里没有这个文件时，
+  先按"先检索脚本库"一节确认 profile，再 `update.bat --apply` 补齐，**不要临时手写一个**。
 
 ### 工程引导类
 
@@ -87,7 +98,7 @@ description: Use when building, compiling, flashing, verifying, or observing an 
 | **把新工程接进文档体系** | `scaffold_project_docs(workspace_root, project_path, ...)` | 返回 `success=true`，`written_files` 里有五份文档 |
 | **入库前自查**（绝对路径/工程外路径/死链/幂等） | `audit_project_docs(project_root, workspace_root)` | 返回 `passed=true` |
 | 从模板同步脚本 | `<仓库>\02_Template_Management\update_scripts_bat\update_scripts.bat --apply` | `[DONE] Scripts updated.` |
-| 重新生成项目 AGENTS.md | `.scripts\generate_agents.bat`（`--codex` 让 Codex 补代码分析段） | `[OK] ...` |
+| 重新生成项目 AGENTS.md | `.scripts\generate_agents.bat`（`--agent` 让 agent 补代码分析段） | `[OK] ...` |
 
 > `scaffold_project_docs` / `audit_project_docs` 的实现不在插件里，而在脚本仓
 > `<仓库>\02_Template_Management\project_docs_scaffold\`（插件只是薄壳）。
@@ -120,9 +131,52 @@ tool 的参数契约与返回字段见 `references/mcp_tools.md`。
 不要用 `embedded-flash` 的 `flash_firmware` 代替 `flash_project_image` —— 前者不锁芯片型号、
 不做读回校验、不认 `project.env.bat` 的配置。
 
+## 先检索脚本库，再决定移植或新建（强制）
+
+脚本仓 `Automated_Script_Summary` 的脚本库**主要供 AI 使用**。需要自动化脚本（编译/烧录/RTT/报告/修复/故障注入等）时，按下面的顺序决定，**不要先动手写**：
+
+### 1. 先看本项目已有的入口
+
+本项目 `.scripts\` 下已装了哪些脚本由所选 profile 决定，清单在 `.scripts\scripts.manifest`；
+参数、退出码与成功判据查 `references/script_catalog.md`。已有能覆盖需求的脚本就直接用它。
+
+### 2. 需要新能力时先检索脚本库
+
+```bat
+REM 脚本仓根：优先环境变量 SCRIPT_REPO_ROOT，未设置时用本机默认路径
+set "SCRIPT_REPO_ROOT=D:\working_file\WorkSpace\scripts\Automated_Script_Summary"
+
+REM 全量目录（脚本 id / 目标路径 / 依赖 / 说明）
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_REPO_ROOT%\02_Template_Management\script_manifest_tools\manifest_tools.ps1" -Action Catalog -RepoRoot "%SCRIPT_REPO_ROOT%"
+
+REM 可选 profile 列表
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_REPO_ROOT%\02_Template_Management\script_manifest_tools\manifest_tools.ps1" -Action ListProfiles -RepoRoot "%SCRIPT_REPO_ROOT%"
+
+REM 某个 profile 会带出哪些脚本（含 requires 依赖闭包）
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_REPO_ROOT%\02_Template_Management\script_manifest_tools\manifest_tools.ps1" -Action Resolve -RepoRoot "%SCRIPT_REPO_ROOT%" -Profiles "fix-build"
+```
+
+机器可读清单是 `<脚本仓根>\script_manifest.json`，人类可读目录与入库准入条件是
+`<脚本仓根>\SCRIPT_LIBRARY.md`。脚本仓没 clone 到本机时，先 clone 或让用户指路径。
+
+### 3. 有匹配脚本 → 优先移植，不重写
+
+- 新项目：`<脚本仓根>\02_Template_Management\new_project_bat\new_project.bat --profile <name[,name...]>`
+  （自动带出 `requires` 依赖闭包，并写 `.scripts\scripts.manifest`；**不传 `--profile` 一个脚本都不部署**）。
+- 已有项目：`.scripts\update.bat --apply`（按本项目的 `scripts.manifest` 同步）。
+
+### 4. 没有匹配脚本 → 才新建
+
+如该能力在项目里反复使用且通用，必须按 `SCRIPT_LIBRARY.md` §2 上收入库：
+去除项目专有硬编码 + per-script `AGENTS.md`（含依赖清单 / Transplant checklist）+
+在 `script_manifest.json` 注册并加入 profile + 登记 `SCRIPT_LIBRARY.md` +
+通过最小验证并记 `_tracking\CHANGELOG.md`。
+**无文档、未登记 manifest 或可复用性不足的脚本不得存入脚本库**（留在项目里并标明不可复用）。
+
 ## 参考
 
 - `references/script_catalog.md` —— 全量入口脚本、参数、退出码语义
 - `references/mcp_tools.md` —— 三个 MCP tool 的参数与返回字段
 - `references/dependencies.md` —— **新项目用这套工具的依赖清单**（skill 本身零依赖，
   项目要装脚本栈 + 填 env；MCP 可选）
+- 模板仓 `SCRIPT_LIBRARY.md` / `script_manifest.json` —— 可移植脚本的统一目录、profile 与准入规则

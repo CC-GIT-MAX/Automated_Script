@@ -114,7 +114,7 @@ $PROJ_DIR$/../Mcal/Platform/inc
 
 ```powershell
 .\.scripts\generate_agents.bat             # 只按配置重新生成
-.\.scripts\generate_agents.bat --codex     # 生成 + 让 Codex 用 codebase-onboarding 补齐代码分析段
+.\.scripts\generate_agents.bat --agent     # 生成 + 让 Codex 用 codebase-onboarding 补齐代码分析段
 ```
 
 重跑不会冲掉模型已经写好的段落（生成器会保留没有占位标记的 `FILL:MODEL` 段）。

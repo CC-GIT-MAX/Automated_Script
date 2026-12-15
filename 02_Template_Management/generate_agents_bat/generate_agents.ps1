@@ -7,11 +7,11 @@
 #    3. the source tree             directory map, entry points
 #
 #  Sections marked "<!-- FILL:MODEL -->" are left for a model to fill.
-#  Pass -Codex to hand them to "codex exec" right after generating.
+#  Pass -Agent to hand them to the active agent CLI right after generating.
 #
 #  Usage:
 #    powershell -NoProfile -ExecutionPolicy Bypass -File generate_agents.ps1 `
-#               -ProjectRoot <root> [-EnvFile <path>] [-OutputFile <path>] [-Codex]
+#               -ProjectRoot <root> [-EnvFile <path>] [-OutputFile <path>] [-Agent]
 #
 #  Exit code:
 #    0 = generated
@@ -22,13 +22,13 @@ param(
     [Parameter(Mandatory = $true)][string]$ProjectRoot,
     [string]$EnvFile = "",
     [string]$OutputFile = "",
-    [switch]$Codex
+    [switch]$Agent
 )
 
 $ErrorActionPreference = 'Continue'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $TemplateFile = Join-Path $ScriptDir 'agents_template.md'
-$CodexPromptFile = Join-Path $ScriptDir 'agents_fill_prompt.md'
+$AgentPromptFile = Join-Path $ScriptDir 'agents_fill_prompt.md'
 
 if (-not (Test-Path -LiteralPath $ProjectRoot)) {
     Write-Output "[ERROR] Project root not found: $ProjectRoot"
@@ -310,7 +310,7 @@ if ($rttDir -ne '') {
         ''
         '- **只用 channel 0**。其它通道要在 `main()` 里先 `SEGGER_RTT_ConfigUpBuffer()`。'
         $ewpLine
-        '- 观察方式：`.scripts\rtt_viewer.bat`（自动带上 `JLINK_DEVICE` / 接口 / 速度）。'
+        '- 观察方式：`.scripts\rtt_logger.bat` 录制到文件，或直接启动 JLinkRTTViewer（带上 `JLINK_DEVICE` / 接口 / 速度）。'
         '- 量产固件请在 IAR 的 Defined Symbols 里加开关，把这条通道编掉。'
     ) -join "`n"
 } else {
@@ -548,30 +548,33 @@ Write-Output ("[OK] Generated " + $OutputFile)
 
 $pending = ([regex]::Matches($out, '<!-- FILL:PLACEHOLDER -->')).Count
 if ($pending -gt 0) {
-    Write-Output ("[INFO] $pending section(s) still hold the placeholder -- run with -Codex, or hand 'agents_fill_prompt.md' to Codex.")
+    Write-Output ("[INFO] $pending section(s) still hold the placeholder -- run with -Agent, or hand 'agents_fill_prompt.md' to the active agent.")
 } else {
     Write-Output "[INFO] All model sections are filled; re-running keeps them."
 }
 
-# ---- optional: let codex fill the model sections ------------------------
-if ($Codex) {
-    if (-not (Test-Path -LiteralPath $CodexPromptFile)) {
-        Write-Output ("[ERROR] Codex prompt file not found: " + $CodexPromptFile)
+# ---- optional: let the active agent fill the model sections --------------
+if ($Agent) {
+    if (-not (Test-Path -LiteralPath $AgentPromptFile)) {
+        Write-Output ("[ERROR] Agent prompt file not found: " + $AgentPromptFile)
         exit 1
     }
-    $cmd = Get-Command codex -ErrorAction SilentlyContinue
-    if (-not $cmd) {
-        Write-Output "[ERROR] codex command not found. Install Codex CLI and add it to PATH."
+    $agentCli = Join-Path $ScriptDir 'lib\agent_cli.ps1'
+    if (-not (Test-Path -LiteralPath $agentCli)) {
+        $agentCli = Join-Path $ScriptDir '..\..\03_Helper_Libraries\agent_cli_ps1\agent_cli.ps1'
+    }
+    if (-not (Test-Path -LiteralPath $agentCli)) {
+        Write-Output "[ERROR] Missing helper: lib\agent_cli.ps1 (reinstall with update_scripts.bat --apply)."
         exit 1
     }
-    $prompt = [System.IO.File]::ReadAllText($CodexPromptFile)
-    Write-Output "[INFO] Handing the FILL:MODEL sections to codex..."
-    & codex exec --skip-git-repo-check -C "$ProjectRoot" -s workspace-write $prompt
+    $prompt = [System.IO.File]::ReadAllText($AgentPromptFile)
+    Write-Output "[INFO] Handing the FILL:MODEL sections to the active agent..."
+    & $agentCli -ProjectRoot $ProjectRoot -Sandbox workspace-write -Prompt $prompt
     $rc = $LASTEXITCODE
     if ($rc -ne 0) {
-        Write-Output "[WARN] codex returned a non-zero exit code ($rc). Fill the marked sections manually if needed."
+        Write-Output "[WARN] agent returned a non-zero exit code ($rc). Fill the marked sections manually if needed."
     } else {
-        Write-Output "[OK] codex finished."
+        Write-Output "[OK] agent finished."
     }
 }
 

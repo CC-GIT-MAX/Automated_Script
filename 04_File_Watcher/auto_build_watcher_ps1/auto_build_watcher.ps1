@@ -3,7 +3,7 @@
 #
 #  When any .c or .h file in app/, board/, platform/,
 #  middleware/ is modified, run .scripts\build.bat.
-#  If build fails, ask user whether to invoke codex to fix.
+#  If build fails, ask user whether to invoke the agent to fix.
 #
 #  Run in a separate PowerShell window, keep it open.
 #  Ctrl+C to stop.
@@ -64,10 +64,10 @@ foreach ($dir in $watchedDirs) {
         } else {
             Write-Host "[FAIL] Build failed (exit $rc)" -ForegroundColor Red
 
-            # Ask user whether to invoke codex
-            $answer = Read-Host "Invoke codex to fix? (y/N)"
+            # Ask user whether to invoke the agent
+            $answer = Read-Host "Invoke agent to fix? (y/N)"
             if ($answer -eq "y" -or $answer -eq "Y") {
-                Write-Host "Invoking codex fix loop..." -ForegroundColor Magenta
+                Write-Host "Invoking agent fix loop..." -ForegroundColor Magenta
                 & cmd /c "`"$fixScript`" 5"
             }
         }

@@ -2,6 +2,109 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-15 -- `.scripts\` 只入库两个共享清单（脚本副本退出版本库）
+
+**What changed**:
+
+- **`new_project.bat` 的 `.gitignore` 生成逻辑从黑名单改成白名单**：
+  原来写 `.scripts/project.env.bat` / `.scripts/reports/` / `.scripts/backup/` 三条黑名单，
+  现在写四条 —— `!/.scripts` + `/.scripts/*` + `!/.scripts/agents.imports.txt` +
+  `!/.scripts/scripts.manifest`。
+  脚本副本是**本机私有安装**（真源在脚本仓），只有工程级的两个共享清单随工程走：
+  `agents.imports.txt`（AGENTS.md 生成依据）与 `scripts.manifest`（`update.bat` 的同步依据，
+  丢了会静默退回 legacy 硬编码清单）。
+  每条规则**逐行** `findstr /X /C:` 精确判重，已有部分规则的工程只追加缺失行。
+- **`--private` 分支独立成段**：私有模式仍写 `.scripts/` + `AGENTS.md` 两条黑名单，
+  什么都不入库。
+- **踩坑修复：cmd 延迟展开会吃掉未配对的 `!`**。脚本主体是
+  `setlocal enabledelayedexpansion`，直接 `echo !/.scripts` 写出去的是 `/.scripts`
+  —— 白名单**静默失效**。整段 `:GITIGNORE_BLOCK` 已包进 `setlocal DisableDelayedExpansion`，
+  别把 `!` 行挪到 `endlocal` 之后。
+- **实测**：全新项目 / 预置白名单式 `.gitignore` / `--private` 三场景各跑真实脚本，
+  再用真实 `git ls-files` 核对跟踪结果；重复运行不产生重复行。
+- **文档同步**：`new_project_bat/AGENTS.md`、`operation_guides/01-new-project.md`、
+  `operation_guides/00-quick-start.md`、`README_md/README.md` 统一改成新规则表述；
+  `_tracking/PITFALLS.md` 加第 36 条（`!` 被吞的坑）。
+
+## 2026-12-15 -- 新项目里的 AI 怎么选脚本、怎么守规则
+
+**What changed**:
+
+- **`agents_template.md` 新增固定节「11. 自动化脚本与脚本库使用规则」**（不放进 `FILL:MODEL` 占位区）：
+  选脚本顺序（先看本项目 `.scripts\` 已有入口 → 需要新能力时先检索脚本库 → 有匹配就移植不重写 →
+  没有才新建）、
+  规则优先级（本文件 > `.scripts\agents.imports.txt` 内联的团队文档 > 用户级/工作区级 `AGENTS.md` > skill）、
+  硬约束（不手改 `.scripts\` 副本、不写死本机绝对路径、不擅自 commit）。
+  每个工程 `generate_agents.bat` 生成的 `AGENTS.md` 都会带上这一节。
+- **skill `embedded-automation` 的「先检索脚本库」从原则变成可执行步骤**：给出
+  `manifest_tools.ps1 -Action Catalog | ListProfiles | Resolve` 的完整命令行、`SCRIPT_REPO_ROOT`
+  环境变量与本机默认路径、`references/dependencies.md` 新增 §1b「脚本仓定位」。
+  四个宿主（Codex / MiniMax Code / Claude CLI / Claude Desktop）的已安装副本此前是旧版、缺这条规则，
+  已用 `install_skills.bat` 重新分发并校验 4 份内容一致。
+- **工作区根 `AGENTS.md` 路由表新增一行**：「要新的自动化脚本」→ 先检索脚本库再移植，
+  给出 `SCRIPT_LIBRARY.md` / `script_manifest.json` 与检索命令入口。
+- **文档纠正与现行 profile 机制冲突的旧描述**：`00-quick-start.md`（项目结构图与"脚本已经帮你做完这些事"）、
+  `01-new-project.md`（生成文件清单）、`references/dependencies.md`（项目本地必填文件）、
+  `references/script_catalog.md`（`new_project.bat` 条目）统一改为"按 `--profile` 部署"，
+  报告套件 / `jlink_device.ps1` 明确为可选 profile。
+- **两个实际项目重新生成 `AGENTS.md`**（`GD32A511_MCAL_Verify` / `p2532-hd`）：
+  先 `update.bat --apply` 同步新模板，再 `generate_agents.bat` 重生成，
+  §10/§11 到位且已填的模型段落逐字保留（diff 63 行全为新增，无删除）。
+
+## 2026-12-15 -- 验证与排查规程进 AGENTS 模板 + jlink_inject 故障注入 helper
+
+**What changed**:
+
+- **`agents_template.md` 新增固定节「10. 验证与排查规程」**（不放进 `FILL:MODEL` 占位区）：
+  验证分两档（短跑 ≤30 s 只看行为行 / 长跑才看结论行）、上板前判据四问（瞬时量 /
+  极性反相 / 回读不可得 / 采样相位锁死）、故障注入用 `jlink_inject.ps1`、攒批编译、
+  勘察笔记落 `docs\NOTES.md`、长抓取后台化。每个工程 `generate_agents.bat` 生成的
+  `AGENTS.md` 都会带上这一节。
+- **新增 `03_Helper_Libraries/jlink_inject_ps1/jlink_inject.ps1`（配套 `AGENTS.md`）** ——
+  参数化运行时故障注入：`-Addr -Value -AtMs -Reset` 生成 Commander 脚本、调同目录
+  `jlink_run.ps1` 带硬超时执行，写完回读一次。`script_manifest.json` 已加 `jlink_inject`
+  条目（`requires: ["jlink_run"]`）与 `jlink-inject` profile；`update_scripts.bat` 的
+  legacy 同步清单补上 `lib\jlink_inject.ps1`（18 个文件）。
+- **`project_docs_scaffold` 新增两份文档模板**：`PRECHECK_CHECKLIST.md`（判据四问卡片）、
+  `NOTES.md`（`文件:行号 → 结论` 读码笔记），并加进 `scaffold_project_docs.ps1` 的
+  `$TemplateNames`（五份 → 七份）。
+
+## 2026-12-15 -- agent CLI 适配与模板同步/配置修复
+
+**What changed**:
+
+- **新增 `03_Helper_Libraries/agent_cli_ps1/agent_cli.ps1`（配套 `AGENTS.md`）** —— 按当前 harness
+  自动选择 CLI：MiniMax Code → `mcode exec --cwd ... --prompt-mode coding`、Codex → `codex exec ... -s <sandbox>`、
+  Claude → `claude -p ...`（workspace-write 时 `--permission-mode acceptEdits`）、DeepSeek Harness → `dsh headless`。
+  支持 `AGENT_HARNESS` / `AGENT_BIN` 覆盖；通过 env 标记 + 父进程链识别当前 harness，识别到后不静默换 harness。
+- `fix_build.bat`、`generate_agents.ps1`、`weekly_report.ps1`、`monthly_report.ps1` 改为经 `lib\agent_cli.ps1`
+  调用当前 agent；`generate_agents.bat` 的 `--codex` 改为 `--agent`，周报/月报 `--no-codex` 改为 `--no-agent`；
+  脚本内通用的 Codex 措辞/临时文件前缀统一改为 agent（仅保留真实 harness 名、`.codex\skills` 等实际路径）。
+- **同步缺口修复**：`update_scripts.bat` 受管清单补上 `auto_build_watcher.ps1` 与 `lib\agent_cli.ps1`（共 24 个文件）；
+  `new_project.bat` 增加 `lib\agent_cli.ps1` 部署，并在缺失时从 `05_Documentation/templates/agents.imports.txt`
+  创建 `.scripts\agents.imports.txt`；`update.bat` 运行前 `pushd` 到项目根，不再依赖调用方 `%CD%`。
+- **缺陷修复**：`rtt_logger.bat` 的 `--reset` 提示行 `)` 转义为 `^)`；避免提前闭合 `if` 块导致
+  `--reset-wait` 脱离条件打印。示例工程 `06_Project_Examples/.../fix_build.bat` 同步新实现并补 `lib\agent_cli.ps1`。
+- 文档：`fix_build` / `generate_agents` / 周报月报 / `update_scripts` / `new_project` 的 AGENTS.md 与操作指南
+  同步新参数、依赖与 `agent_cli.ps1` 说明。
+- **默认部署清单精简**：`new_project.bat` 与 `update_scripts.bat` 不再默认部署
+  `daily_report.bat`、`weekly_report.*`、`monthly_report.*`、`lib\jlink_device.ps1`
+  （受管文件 24→17、模板源 28→21）；报告套件与 `lib\jlink_device.ps1` 的源文件仍保留在模板仓作为可选工具。
+  `rtt_viewer_bat/`（`rtt_viewer.bat` + `AGENTS.md`）已从模板仓整目录移除，相关 MANIFEST / skill / 操作指南引用同步清理；
+  实时查看 RTT 直接用 `JLinkRTTViewer.exe`，录日志用 `rtt_logger.bat`。
+  `generate_agents.ps1` 生成的 RTT 说明与 `flash.bat` 注释同步去掉对已删除脚本的引用。
+- **manifest/profile 部署方案落地**：新增根 `script_manifest.json`（`scripts` + `profiles` + `requires` 依赖闭包）
+  与 `02_Template_Management/script_manifest_tools/manifest_tools.ps1`（`ListProfiles` / `Resolve` / `Deploy` / `Sync`）。
+  `new_project.bat` 改为按 `--profile <name[,name...]>` 部署（支持 `--list-profiles`；**不传 profile 时不部署任何脚本**，
+  只准备 env / agents.imports / AGENTS.md / .gitignore / RTT sidecar）并写 `.scripts\scripts.manifest`；
+  `update_scripts.bat` 检测到 `scripts.manifest` 时按清单同步（只同步已选脚本及依赖闭包，未选脚本不会被加回），
+  旧项目无 manifest 时继续走 legacy 硬编码清单。并发新增的 `jlink_inject.ps1` 已纳入 manifest
+  （profile `jlink-inject`，`requires: ["jlink_run"]`）。
+- **AI 脚本库治理**：新增 `SCRIPT_LIBRARY.md`（AI 检索/复用流程、可复用准入条件、profile 与 25 个可移植脚本统一目录）；
+  `script_manifest.json` 为每个脚本补 `description`；`manifest_tools.ps1` 增加 `-Action Catalog` 检索全部脚本；
+  根 `AGENTS.md` 与 `embedded-automation` skill 明确“先检索脚本库→有则按 manifest/profile 移植、无则新建并可复用者必须上收起
+  入库（需 per-script AGENTS.md、manifest 登记、统一文档说明、可复用性审查、验证通过）”。
+
 ## 2026-12-14 -- 新增 `iar_debug_state_ps1`：让 IAR 调试会话状态不再污染暂存区
 
 **Context**: 每次拉下工程、用 IAR 打开并调出 Call Stack / Registers / Live Watch / Locals 窗口，

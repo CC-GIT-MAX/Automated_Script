@@ -67,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .scripts\lib\jlink_device.ps
 
 ## weekly_report.ps1 / monthly_report.ps1
 
-位置：项目 `.scripts\`。它们负责日期计算、日报采集、Codex 调用和 Markdown 写入；对应 `.bat` 负责加载项目配置并翻译 `--from`、`--to`、`--month`、`--no-codex` 参数。
+位置：项目 `.scripts\`。它们负责日期计算、日报采集、agent 调用和 Markdown 写入；对应 `.bat` 负责加载项目配置并翻译 `--from`、`--to`、`--month`、`--no-agent` 参数。
 
 用户应运行：
 

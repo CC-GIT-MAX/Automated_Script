@@ -5,7 +5,7 @@ param(
     [string]$McuFamily = "Unknown",
     [string]$From,
     [string]$To,
-    [switch]$NoCodex
+    [switch]$NoAgent
 )
 
 $ErrorActionPreference = "Stop"
@@ -97,9 +97,21 @@ function Add-ManualTemplate {
     [void]$report.Add("- Date range: $From to $To")
 }
 
-if (-not $NoCodex -and (Get-Command codex -ErrorAction SilentlyContinue)) {
-    Write-Host "Invoking Codex to synthesize weekly report..."
-    $tmpInput = Join-Path $env:TEMP "weekly_input_$([guid]::NewGuid().Guid).txt"
+$agentCli = Join-Path $PSScriptRoot "lib\agent_cli.ps1"
+if (-not (Test-Path -LiteralPath $agentCli)) {
+    $agentCli = Join-Path $PSScriptRoot "..\..\03_Helper_Libraries\agent_cli_ps1\agent_cli.ps1"
+}
+$agentAvailable = $false
+if (Test-Path -LiteralPath $agentCli) {
+    & $agentCli -ProjectRoot $ProjectRoot -CheckOnly *> $null
+    $agentAvailable = ($LASTEXITCODE -eq 0)
+}
+
+if (-not $NoAgent -and $agentAvailable) {
+    Write-Host "Invoking the active agent to synthesize weekly report..."
+    $tmpDir = Join-Path $ProjectRoot ".scripts\reports"
+    if (-not (Test-Path -LiteralPath $tmpDir)) { New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null }
+    $tmpInput = Join-Path $tmpDir ("weekly_input_$([guid]::NewGuid().Guid).txt")
     $inputLines = @()
     $inputLines += "Synthesize a weekly work report from the following daily entries."
     $inputLines += "Project: $ProjectName ($McuFamily)"
@@ -120,25 +132,20 @@ if (-not $NoCodex -and (Get-Command codex -ErrorAction SilentlyContinue)) {
     }
     Set-Content -Path $tmpInput -Value $inputLines -Encoding ASCII
 
-    $codexArgs = @(
-        "exec", "--skip-git-repo-check",
-        "-C", $ProjectRoot, "-s", "workspace-write",
-        "-c", 'model="gpt-5.1"',
-        "Read the file at $tmpInput and synthesize a weekly report in Markdown. Write ONLY the synthesized report to stdout -- no commentary, no preamble, no explanation."
-    )
-    $output = & codex @codexArgs 2>$null
+    $agentPrompt = "Read the file at $tmpInput and synthesize a weekly report in Markdown. Write ONLY the synthesized report to stdout -- no commentary, no preamble, no explanation."
+    $output = & $agentCli -ProjectRoot $ProjectRoot -Sandbox read-only -Prompt $agentPrompt 2>$null
     if ($LASTEXITCODE -eq 0 -and $output) {
         foreach ($line in $output) {
             [void]$report.Add($line)
         }
     } else {
-        Write-Host "[WARN] Codex did not produce a usable summary. Using manual template."
+        Write-Host "[WARN] agent did not produce a usable summary. Using manual template."
         Add-ManualTemplate $report
     }
     Remove-Item $tmpInput -ErrorAction SilentlyContinue
 } else {
-    if (-not $NoCodex) {
-        Write-Host "[WARN] codex CLI not found. Using manual template."
+    if (-not $NoAgent) {
+        Write-Host "[WARN] no agent CLI available. Using manual template."
     }
     Add-ManualTemplate $report
 }

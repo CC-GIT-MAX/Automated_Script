@@ -12,7 +12,7 @@ REM    <project root>\AGENTS.md
 REM
 REM  Usage (from project root):
 REM      .scripts\generate_agents.bat             REM regenerate from config
-REM      .scripts\generate_agents.bat --codex     REM ... and let Codex fill
+REM      .scripts\generate_agents.bat --agent     REM ... and let the agent fill
 REM                                                REM the code-analysis parts
 REM
 REM  Exit codes:
@@ -38,8 +38,8 @@ if not exist "%PS1%" (
     exit /b 1
 )
 
-if /i "%~1"=="--codex" (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ProjectRoot "%PROJECT_ROOT%" -EnvFile "%ENV_PATH%" -OutputFile "%OUT_PATH%" -Codex
+if /i "%~1"=="--agent" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ProjectRoot "%PROJECT_ROOT%" -EnvFile "%ENV_PATH%" -OutputFile "%OUT_PATH%" -Agent
 ) else (
     powershell -NoProfile -ExecutionPolicy Bypass -File "%PS1%" -ProjectRoot "%PROJECT_ROOT%" -EnvFile "%ENV_PATH%" -OutputFile "%OUT_PATH%"
 )

@@ -14,6 +14,22 @@ REM      .scripts\rtt_logger.bat                  REM 15 s -> logs\rtt_<ts>.log
 REM      .scripts\rtt_logger.bat --duration 30
 REM      .scripts\rtt_logger.bat --channel 1
 REM      .scripts\rtt_logger.bat --out logs\my_run.log
+REM      .scripts\rtt_logger.bat --reset          REM attach first, then reset
+REM      .scripts\rtt_logger.bat --reset --reset-wait 20
+REM
+REM  --reset changes the capture order on purpose:
+REM    A target reset clears the RTT up buffer, so whatever the
+REM    firmware printed before the reset is gone by the time a
+REM    logger attaches. "flash, then log" therefore always misses
+REM    the power-on banner. With --reset the logger attaches first,
+REM    the target is reset and released through J-Link, and the
+REM    logger records the start-up burst in full.
+REM    The logger and the reset session share the probe for that
+REM    moment -- both can hold the same J-Link at the same time.
+REM
+REM  Recommended chain:
+REM      .scripts\flash.bat --verify --no-run   REM download, do not reset
+REM      .scripts\rtt_logger.bat --reset        REM attach, reset, record
 REM
 REM  Exit codes:
 REM      0 = data captured
@@ -21,10 +37,12 @@ REM      1 = RTT logger binary not found
 REM      2 = no RTT control block (target not running / no RTT build)
 REM      3 = connected, but no data within the time window
 REM      4 = logger created no output file
+REM      5 = --reset was requested but the reset failed
+REM      6 = --reset was requested but JLink.exe is missing
 REM      99 = env loader failed
 REM
-REM  NOTE: one J-Link probe serves one client at a time. Close the
-REM  RTT Viewer and the IAR debug session before running this.
+REM  NOTE: close the RTT Viewer and the IAR debug session before
+REM  running this. The probe is shared, not queued.
 REM ============================================================
 
 setlocal enabledelayedexpansion
@@ -35,6 +53,8 @@ set "_SCRIPT_DIR=%~dp0"
 set "DURATION="
 set "CHANNEL="
 set "OUT_FILE_ARG="
+set "DO_RESET=0"
+set "RESET_WAIT="
 set "EXIT_CODE=0"
 
 REM ---- Argument parsing ----
@@ -53,6 +73,8 @@ for %%A in (%*) do (
         if /i "%%~A"=="--duration" set "PENDING=DURATION"
         if /i "%%~A"=="--channel" set "PENDING=CHANNEL"
         if /i "%%~A"=="--out" set "PENDING=OUT_FILE_ARG"
+        if /i "%%~A"=="--reset" set "DO_RESET=1"
+        if /i "%%~A"=="--reset-wait" set "PENDING=RESET_WAIT"
     )
 )
 
@@ -77,6 +99,11 @@ if not exist "%JLINK_RTT_LOGGER%" (
     goto :DONE
 )
 
+if "%DO_RESET%"=="1" (
+    if "%JLINK_BIN%"=="" goto :JLINK_BIN_MISSING
+    if not exist "%JLINK_BIN%" goto :JLINK_BIN_MISSING
+)
+
 REM ---- Resolve the output file ----
 if not "%OUT_FILE_ARG%"=="" goto :OUT_GIVEN
 for /f "delims=" %%T in ('powershell -NoProfile -Command "(Get-Date).ToString(\"yyyyMMdd_HHmmss\")"') do set "TS=%%T"
@@ -97,10 +124,26 @@ echo  Device  : %JLINK_DEVICE%
 echo  I/F     : %JLINK_IF% @ %JLINK_SPEED% kHz
 echo  Channel : %RTT_CHANNEL%
 echo  Capture : %RTT_LOG_DURATION% s
+if "%DO_RESET%"=="1" (
+    echo  Reset   : yes - attach first, then reset and release the target^)
+    if not "%RESET_WAIT%"=="" echo  Wait    : %RESET_WAIT% s for the logger to attach
+)
 echo  Out     : %OUT_FILE%
 echo ============================================================
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -LoggerBin "%JLINK_RTT_LOGGER%" -Device "%JLINK_DEVICE%" -If "%JLINK_IF%" -Speed %JLINK_SPEED% -Channel %RTT_CHANNEL% -OutFile "%OUT_FILE%" -DurationSec %RTT_LOG_DURATION%
+REM ---- Warn about an undersized RTT up buffer ----
+REM The up buffer decides what happens when the target prints faster
+REM than the host reads: below 4096 bytes a whole write can be lost.
+set "CONF_CHECK=%_SCRIPT_DIR%lib\rtt_conf_check.ps1"
+if exist "%CONF_CHECK%" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%CONF_CHECK%" -ProjectRoot "%PROJECT_ROOT%"
+)
+
+set "RESET_ARG="
+if "%DO_RESET%"=="1" set "RESET_ARG=-Reset -JLinkBin "%JLINK_BIN%""
+if not "%RESET_WAIT%"=="" set "RESET_ARG=%RESET_ARG% -ResetWaitSec %RESET_WAIT%"
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -LoggerBin "%JLINK_RTT_LOGGER%" -Device "%JLINK_DEVICE%" -If "%JLINK_IF%" -Speed %JLINK_SPEED% -Channel %RTT_CHANNEL% -OutFile "%OUT_FILE%" -DurationSec %RTT_LOG_DURATION% %RESET_ARG%
 set "EXIT_CODE=%ERRORLEVEL%"
 goto :DONE
 
@@ -122,3 +165,8 @@ endlocal & exit /b 1
 echo [ERROR] JLINK_DEVICE is empty in project.env.bat.
 echo         Use the exact J-Link device name, e.g. set "JLINK_DEVICE=YTM32B1MD14G0MLHT"
 endlocal & exit /b 1
+
+:JLINK_BIN_MISSING
+echo [ERROR] --reset needs JLINK_BIN in project.env.bat.
+echo         Example: set "JLINK_BIN=D:\IAR_AND_JLINK\JLink\JLink.exe"
+endlocal & exit /b 6

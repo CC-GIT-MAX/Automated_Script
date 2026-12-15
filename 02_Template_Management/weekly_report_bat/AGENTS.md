@@ -11,7 +11,7 @@
 ```bat
 .scripts\weekly_report                              REM 本周（周一到周日）
 .scripts\weekly_report --from 2026-07-06 --to 2026-07-12   显式日期范围
-.scripts\weekly_report --no-codex                   跳过 Codex，只用手动模板
+.scripts\weekly_report --no-agent                   跳过 agent，只用手动模板
 ```
 
 默认范围是**当前 ISO 周，周一到周日**（在 PowerShell 里算，与本机 locale 无关）。
@@ -28,7 +28,7 @@ PowerShell 脚本负责：
 
 - 日期运算（当前周周一）
 - 文件过滤（哪些 daily 落在范围内）
-- Codex 调用（如果可用）
+- agent 调用（如果可用）
 - 报告拼装（header + 合成 body + 源 daily 内容）
 - 写文件
 
@@ -56,7 +56,7 @@ PowerShell 配套让脚本**可靠得多**，代价多一个解释器跳转。�
 - `.scripts\project.env.bat`（通过 `lib\common.bat`）
 - `.scripts\reports\daily\*.md`（要被合成的 daily）
 - `--from YYYY-MM-DD --to YYYY-MM-DD`（可选）
-- `--no-codex`（可选，跳过 Codex 合成）
+- `--no-agent`（可选，跳过 agent 合成）
 
 ## 输出
 
@@ -65,28 +65,27 @@ PowerShell 配套让脚本**可靠得多**，代价多一个解释器跳转。�
 ## 依赖
 
 - `lib\common.bat`（env loader）
-- `codex` CLI 在 PATH（除非传 `--no-codex`）
+- `lib\agent_cli.ps1`（调用当前 harness 的 agent CLI；除非传 `--no-agent`）
 - PowerShell 5.1+（Windows 自带）
 
-## Codex 调用方式
+## Agent 调用方式
 
 ```
-codex exec --skip-git-repo-check -C <PROJECT_ROOT> -s workspace-write ^
-  -c model="gpt-5.1" ^
-  "Read the file at <TMP_INPUT> and synthesize a weekly report in Markdown.
+lib\agent_cli.ps1 -ProjectRoot <PROJECT_ROOT> -Sandbox read-only ^
+  -Prompt "Read the file at <TMP_INPUT> and synthesize a weekly report in Markdown.
    Write ONLY the synthesized report to stdout..."
 ```
 
-prompt 限定 Codex **只输出到 stdout**，所以合成结果能干净地重定向。`--skip-git-repo-check` 让脚本能在没 git 历史的目录里跑。
+由 `agent_cli.ps1` 按当前 harness 拼出对应 CLI 命令（MiniMax Code → `mcode exec`，Codex → `codex exec`，Claude → `claude -p`，DeepSeek Harness → `dsh headless`）。prompt 限定 agent **只输出到 stdout**，所以合成结果能干净地重定向。
 
 ## 回退行为
 
-`codex` 不在 PATH、或 Codex 返回非零、或 Codex 没产出输出时，脚本回退到**手动模板**（带 `## Done This Week` / `## In Progress` 这种占位符）。用户自己填。即使没有 Codex 也能用。
+agent CLI 不可用、返回非零、或没产出输出时，脚本回退到**手动模板**（带 `## Done This Week` / `## In Progress` 这种占位符）。用户自己填。即使没有 agent CLI 也能用。
 
 ## 已知问题
 
 - 默认 Mon-Sun 假设 ISO 周。如果公司用 Sun-Sat（美国）传 `--from` / `--to`。
-- Codex 偶尔返回 exit 0 但 stdout 是空。脚本同时检查文件存在 + 内容。
+- agent 偶尔返回 exit 0 但 stdout 是空。脚本同时检查文件存在 + 内容。
 - 源 daily 段在 `## Source:` 下 append 便于审计，文件会比典型报告长。要分享时把 source 段删掉。
 
 ## 编辑 `.ps1`
@@ -108,6 +107,7 @@ prompt 限定 Codex **只输出到 stdout**，所以合成结果能干净地重�
 | 入口脚本 | `02_Template_Management/weekly_report_bat/weekly_report.bat` | `<PROJECT_ROOT>\.scripts\weekly_report.bat` |
 | 配套 worker（必填） | `02_Template_Management/weekly_report_bat/weekly_report.ps1` | `<PROJECT_ROOT>\.scripts\weekly_report.ps1` |
 | env loader（必填） | `03_Helper_Libraries/common_bat/common.bat` | `<PROJECT_ROOT>\.scripts\lib\common.bat` |
+| agent CLI helper（可选，`--no-agent` 之外需要） | `03_Helper_Libraries/agent_cli_ps1/agent_cli.ps1` | `<PROJECT_ROOT>\.scripts\lib\agent_cli.ps1` |
 | 项目配置（必填） | `06_Project_Examples/YTM32B1MD1_FlexCAN/project.env.bat` | `<PROJECT_ROOT>\.scripts\project.env.bat` |
 | 输入数据 | `.scripts\reports\daily\YYYY-MM-DD.md` | （由 `daily_report.bat` 产生） |
 
@@ -116,7 +116,7 @@ prompt 限定 Codex **只输出到 stdout**，所以合成结果能干净地重�
 | 工具 | 版本 / 验证方式 | 用途 |
 |---|---|---|
 | PowerShell | 5.1+ on Windows（`$PSVersionTable.PSVersion`） | 跑配套 `.ps1` |
-| `codex` CLI | 可选；除非传 `--no-codex` | 合成周报摘要 |
+| 当前 harness 的 agent CLI（`mcode`/`codex`/`claude`/`dsh`） | 可选；`agent_cli.ps1 -CheckOnly` | 合成周报摘要 |
 | `cmd.exe` | Windows 默认 | 脚本宿主 |
 
 **移植命令（cmd，在新项目根跑）**
@@ -137,8 +137,8 @@ test -f .scripts\weekly_report.ps1   REM 配套存在；同目录
 test -f .scripts\lib\common.bat      REM env loader 存在
 test -f .scripts\project.env.bat     REM 项目身份已设
 .scripts\daily_report 2026-07-13     REM 至少先造一份 daily
-.scripts\weekly_report --no-codex --from 2026-07-13 --to 2026-07-13   REM 模板路径能跑
-.scripts\weekly_report --no-codex   REM 默认范围（Mon-Sun）能跑
+.scripts\weekly_report --no-agent --from 2026-07-13 --to 2026-07-13   REM 模板路径能跑
+.scripts\weekly_report --no-agent   REM 默认范围（Mon-Sun）能跑
 dir .scripts\reports\weekly          REM 输出 markdown 已写
 ```
 

@@ -27,6 +27,29 @@
 
 6. `new_project.bat` 检测到官方 RTT 时**不再**生成 stub sidecar：它先查 `app\*\SEGGER_RTT.h` 和 `rtt\SEGGER_RTT.h`，命中就跳过 `rtt\` 和 `app_rtt_log.h`，并打印 `[SKIP] Official SEGGER RTT already integrated`。需要 stub 时显式加 `--force-rtt-stub`。这样不会再出现 `rtt\`（stub，未编译）与 `app\Rtt\`（官方，进镜像）并存的重复目录。
 
+## 官方 SEGGER RTT 集成后的配置要求
+
+仓库里**没有** `SEGGER_RTT_Conf.h` 模板 —— 那是 SEGGER 官方发行版自带的文件，
+每个工程自己放一份（通过 `SEGGER_RTT.h` 里的 `#include` 引入）。集成后确认两个值：
+
+```c
+#define BUFFER_SIZE_UP                 (1024)                              /* SEGGER 默认值 */
+#define SEGGER_RTT_MODE_DEFAULT        SEGGER_RTT_MODE_NO_BLOCK_SKIP       /* SEGGER 默认值 */
+```
+
+**不要随手把缓冲调大。** 上行缓冲决定的是"上电那一口气打印的东西装不装得下"：
+突发是按固件产生速度写进去的，host 还没抽走，装不下的部分**整段被丢**。
+把缓冲从 1 KB 调到 4 KB 只是换大容器，**掩盖**了"上电打印太多"这个真问题。
+
+⇒ 真问题是**上电打印太多**：一个工程不该在一上电就跑完一整轮自检、把结果一口气全打出来。
+正确做法是**减少上电输出 / 把输出摊开**，而不是加大缓冲。
+
+`SEGGER_RTT.c` 自带的默认值被 `#ifndef` 包着，而 `SEGGER_RTT_Conf.h` 先被包含，
+所以**改 Conf.h 就生效**，不用动 `SEGGER_RTT.c`。
+
+用 `.scripts\lib\rtt_conf_check.ps1` 查工程当前用的值；
+`rtt_logger.bat` 每次录制前也会自动查一遍并报出来。
+
 ## 何时更新这些模板
 
 - `RTT_LOG_ENABLE` 默认值应匹配团队规约。仓库默认 1（即使 stub 也保留 `RTT_LOG_*` 调用）。

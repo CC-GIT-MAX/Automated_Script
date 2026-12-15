@@ -6,6 +6,10 @@
 
 **真正干活的脚本**就是这个；项目里的 `.scripts\update.bat` 是调用它的薄包装。
 
+**Manifest 模式**：如果项目里有 `.scripts\scripts.manifest`（由 `new_project.bat --profile ...` 生成），
+本脚本会改调 `02_Template_Management\script_manifest_tools\manifest_tools.ps1 -Action Sync`，
+只同步清单里的脚本及 `requires` 依赖闭包，不再使用下面的 legacy 硬编码清单；没有该清单的旧项目继续走 legacy 清单。
+
 ## 调用方式
 
 ```bat
@@ -33,9 +37,10 @@ C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 |---|---|
 | `build.bat` | `.scripts\build.bat` |
 | `flash.bat` | `.scripts\flash.bat` |
-| `rtt_viewer.bat` | `.scripts\rtt_viewer.bat` |
 | `rtt_logger.bat` | `.scripts\rtt_logger.bat` |
 | `lib\rtt_logger.ps1` | `.scripts\lib\rtt_logger.ps1` |
+| `lib\rtt_conf_check.ps1` | `.scripts\lib\rtt_conf_check.ps1` |
+| `lib\agent_cli.ps1` | `.scripts\lib\agent_cli.ps1` |
 | `generate_agents.bat` | `.scripts\generate_agents.bat` |
 | `generate_agents.ps1` | `.scripts\generate_agents.ps1` |
 | `agents_template.md` | `.scripts\agents_template.md` |
@@ -44,17 +49,16 @@ C:\path\to\template\update_scripts.bat --apply --no-backup   REM CI 模式
 | `lib\common.bat` | `.scripts\lib\common.bat` |
 | `lib\prune_logs.ps1` | `.scripts\lib\prune_logs.ps1` |
 | `lib\jlink_result.ps1` | `.scripts\lib\jlink_result.ps1` |
-| `lib\jlink_device.ps1` | `.scripts\lib\jlink_device.ps1` |
 | `lib\jlink_run.ps1` | `.scripts\lib\jlink_run.ps1` |
+| `lib\jlink_inject.ps1` | `.scripts\lib\jlink_inject.ps1` |
 | `lib\iar_log_check.ps1` | `.scripts\lib\iar_log_check.ps1` |
-| `daily_report.bat` | `.scripts\daily_report.bat` |
-| `weekly_report.bat` | `.scripts\weekly_report.bat` |
-| `weekly_report.ps1` | `.scripts\weekly_report.ps1` |
-| `monthly_report.bat` | `.scripts\monthly_report.bat` |
-| `monthly_report.ps1` | `.scripts\monthly_report.ps1` |
+| `auto_build_watcher.ps1` | `.scripts\auto_build_watcher.ps1` |
 
-共 **21** 个文件。`.scripts\update.bat` **不在**清单里 —— 它含 per-machine 的
-`TEMPLATE_DIR`，被同步覆盖会坏事。
+共 **18** 个文件（legacy 清单；带 `scripts.manifest` 的新项目走 manifest 模式，按项目选定脚本同步）。`.scripts\update.bat` **不在**清单里 —— 它含 per-machine 的
+`TEMPLATE_DIR`，且运行中自覆盖有风险；模板更新 `update.bat` 时需要手工复制到项目 `.scripts\`。
+`.scripts\agents.imports.txt` 是团队可编辑清单，也**不在**同步覆盖清单里（`new_project.bat` 只在缺失时创建）。
+报告套件（`daily_report.bat` / `weekly_report.*` / `monthly_report.*`）、`lib\jlink_device.ps1`
+保留在模板仓作为**可选工具**，但不在默认部署/同步清单里，需要时手工复制。
 
 ## 自检：比对条数必须和受管文件数一致
 
@@ -84,7 +88,8 @@ cmd.exe 用字节偏移跟踪批处理文件的位置，偏移算术假定行尾
 ## 保留的文件（永不覆盖）
 
 - `.scripts\project.env.bat`（per-project 配置）
-- `.scripts\auto_build_watcher.ps1`（项目级 helper）
+- `.scripts\agents.imports.txt`（团队导入清单，内容由项目维护）
+- `.scripts\update.bat`（wrapper 本体，运行中不自覆盖）
 - 任何 `.scripts\` 里不在管理清单的文件
 
 ## 为什么要显式列文件清单？
@@ -123,7 +128,7 @@ cmd.exe 用字节偏移跟踪批处理文件的位置，偏移算术假定行尾
 |---|---|---|
 | 入口脚本 | `02_Template_Management/update_scripts_bat/update_scripts.bat` | `<TEMPLATE_DIR>\update_scripts.bat` |
 | 哈希 helper（必填） | `03_Helper_Libraries/compare_hash_ps1/compare_hash.ps1` | `<TEMPLATE_DIR>\..\..\03_Helper_Libraries\compare_hash_ps1\compare_hash.ps1`（由 `%~dp0\..\..\...` 解析） |
-| 9 个管理源文件（按显式清单读） | 见下表 | -- |
+| 17 个受管源文件（按显式清单读） | 见上方「管理的文件」表；模板源表见下 | -- |
 
 **脚本读到的模板源（按脚本自身 `%FILE_*_SRC%` 变量）**
 
@@ -131,7 +136,10 @@ cmd.exe 用字节偏移跟踪批处理文件的位置，偏移算术假定行尾
 |---|
 | `..\..\01_Build_Automation\build_bat\build.bat` |
 | `..\..\01_Build_Automation\flash_bat\flash.bat` |
-| `..\..\01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat` |
+| `..\..\01_Build_Automation\rtt_logger_bat\rtt_logger.bat` |
+| `..\..\03_Helper_Libraries\rtt_logger_ps1\rtt_logger.ps1` |
+| `..\..\03_Helper_Libraries\rtt_conf_check_ps1\rtt_conf_check.ps1` |
+| `..\..\03_Helper_Libraries\agent_cli_ps1\agent_cli.ps1` |
 | `..\generate_agents_bat\generate_agents.bat` |
 | `..\generate_agents_bat\generate_agents.ps1` |
 | `..\generate_agents_bat\agents_template.md` |
@@ -139,11 +147,14 @@ cmd.exe 用字节偏移跟踪批处理文件的位置，偏移算术假定行尾
 | `..\..\01_Build_Automation\fix_build_bat\fix_build.bat` |
 | `..\..\03_Helper_Libraries\common_bat\common.bat` |
 | `..\..\03_Helper_Libraries\prune_logs_ps1\prune_logs.ps1` |
-| `..\daily_report_bat\daily_report.bat` |
-| `..\weekly_report_bat\weekly_report.bat` |
-| `..\weekly_report_bat\weekly_report.ps1` |
-| `..\monthly_report_bat\monthly_report.bat` |
-| `..\monthly_report_bat\monthly_report.ps1` |
+| `..\..\03_Helper_Libraries\jlink_result_ps1\jlink_result.ps1` |
+| `..\..\03_Helper_Libraries\jlink_run_ps1\jlink_run.ps1` |
+| `..\..\03_Helper_Libraries\jlink_inject_ps1\jlink_inject.ps1` |
+| `..\..\03_Helper_Libraries\iar_log_check_ps1\iar_log_check.ps1` |
+| `..\..\04_File_Watcher\auto_build_watcher_ps1\auto_build_watcher.ps1` |
+
+> 报告套件（daily/weekly/monthly）、`lib\jlink_device.ps1` 仍保留在模板仓作为可选工具，
+> 但不在 `update_scripts.bat` 的显式清单里，不会被默认同步/重装。
 
 **外部工具依赖**
 

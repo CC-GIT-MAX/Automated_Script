@@ -83,14 +83,15 @@ REM selection dialog can appear.
 REM Do NOT export the device list here (ExpDevList): refreshing the
 REM J-Link device database makes other J-Link tools (J-Flash, RTT Viewer)
 REM re-validate their device and pop a "Device Selection" dialog.
-REM Run lib\jlink_device.ps1 by hand if you want to check the exact name.
+REM If the exact device name needs checking, compare it with J-Link's own
+REM device list (optional; no helper script is required at runtime).
 set "JLINK_DEVICE_RESOLVED=%JLINK_DEVICE%"
 if not exist "%PROJECT_ROOT%\%FLASH_LOG_DIR%" mkdir "%PROJECT_ROOT%\%FLASH_LOG_DIR%"
 
 REM ASCII-safe timestamp (mirrors build.bat pattern)
 for /f "delims=" %%T in ('powershell -NoProfile -Command "(Get-Date).ToString(\"yyyyMMdd_HHmmss\")"') do set "TS=%%T"
 set "LOG_FILE=%PROJECT_ROOT%\%FLASH_LOG_DIR%\flash_%TS%.log"
-set "JLINK_SCRIPT=%TEMP%\codex_jlink_%RANDOM%.jlink"
+set "JLINK_SCRIPT=%TEMP%\agent_jlink_%RANDOM%.jlink"
 
 echo ============================================================
 echo  JLink Flash Script

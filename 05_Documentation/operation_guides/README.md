@@ -8,7 +8,7 @@
 1. [新项目初始化](01-new-project.md)
 2. [项目参数配置](02-project-config.md)
 3. [IAR 自动编译](03-build.md)
-4. [Codex 自动修复编译错误](04-fix-build.md)
+4. [agent 自动修复编译错误](04-fix-build.md)
 5. [日报](05-daily-report.md)
 6. [周报](06-weekly-report.md)
 7. [月报](07-monthly-report.md)
@@ -32,7 +32,7 @@ cd "D:\working_file\MyProject"
 # 开始开发或检查当前状态
 .\.scripts\build.bat build
 
-# 编译失败后，先允许 Codex 尝试一轮
+# 编译失败后，先允许 agent 尝试一轮
 .\.scripts\fix_build.bat 1
 
 # 记录当天工作
@@ -54,7 +54,7 @@ cd "D:\working_file\MyProject"
 - 自动修复后必须运行 `git diff` 检查源码变化。
 - `.scripts\project.env.bat` 含本机绝对路径，不提交到 Git。
 - 更新脚本前先 dry-run，正式更新默认保留备份。
-- 首次使用报告脚本时先加 `--no-codex` 验证数据采集。
+- 首次使用报告脚本时先加 `--no-agent` 验证数据采集。
 - 遇到脚本异常先阅读 `_tracking/PITFALLS.md`。
 
 ## 依赖文件清单与移植约定

@@ -85,7 +85,7 @@ build.bat build
 
    ```
    JLink.exe -device <JLINK_DEVICE> -if <JLINK_IF> -speed <JLINK_SPEED> ^
-             -autoconnect 1 -CommanderScript "%TEMP%\codex_jlink_*.jlink" < nul
+             -autoconnect 1 -CommanderScript "%TEMP%\agent_jlink_*.jlink" < nul
    ```
 
    commander 脚本里逐行写 `ExitOnError 1`、`connect`、`loadfile "<image>"`、可选 `r`、`exit`。
@@ -143,9 +143,8 @@ O.K.
 
 ## RTT Viewer 侧流程
 
-1. 打开 SEGGER J-Link 配套的 `JLinkRTTViewer.exe`（路径在 `project.env.bat` 的 `JLINK_RTT_VIEWER`）。
-   直接跑 `.scripts\rtt_viewer.bat` 就能把窗口拉起来，芯片型号、接口、速度会自动带进去，
-   并自动连接（`--autoconnect 1`），**不需要手动点 Connect**。
+1. 打开 SEGGER J-Link 配套的 `JLinkRTTViewer.exe`（路径在 `project.env.bat` 的 `JLINK_RTT_VIEWER`），
+   手动填写芯片型号、接口和速度并连接（模板不再提供 rtt_viewer.bat 包装脚本）。
 2. Connection: `SWD`、Speed `4000`、Device 与 `JLINK_DEVICE` 一致。
    **`JLINK_DEVICE` 必须是精确的 J-Link device 名**（例如 `YTM32B1MD14G0MLHT`）。
    填族名（`YTM32B1MD1`）的话 Viewer 认不出来，会弹 "Device Selection" 对话框卡在那儿等人点 ——
@@ -161,7 +160,7 @@ O.K.
    窗口里就会滚动看到日志。
 
 实测（`p2532-hd`，官方 RTT + `SEGGER_RTT_Init()` + channel 0）：
-`.scripts\rtt_viewer.bat` → 退出码 0 → 终端 0 出现实时数据
+JLinkRTTViewer 连接后终端 0 出现实时数据
 （`FUEL_TAR_STEPS=0` / `POWER_STATE=2...` / `Can2_Tx_Log.mailbox_all_full_cnt` 计数持续增长），
 状态栏显示 "RTT Viewer connected."。控制块地址可从 `.map` 的 `_SEGGER_RTT` 符号拿到
 （该工程是 `0x1fff'bd68`），需要时用 Viewer 的 `--rttaddr` 直接指定。
@@ -186,11 +185,36 @@ JLinkRTTLogger.exe -Device YTM32B1MD14G0MLHT -If SWD -Speed 4000 -RTTChannel 0 <
 .scripts\rtt_logger.bat --duration 30
 .scripts\rtt_logger.bat --channel 1
 .scripts\rtt_logger.bat --out logs\my_run.log
+.scripts\rtt_logger.bat --reset             # 挂载 → 复位 → 续录（开机段要完整就用这个）
+.scripts\rtt_logger.bat --reset --reset-wait 20
 ```
 
-**固件侧不需要任何改动**：RTT 是流式的，调试器通过 SEGGER RTT 自带的上行缓冲
-（默认 1 KB，`SEGGER_RTT_Conf.h` 的 `BUFFER_SIZE_UP`）把数据直接读走。
-不要在应用里再放一份日志环形缓冲 —— 那是白占 RAM，而且复位即清、还丢早期数据。
+**固件侧要做什么**：RTT 是流式的，调试器通过 SEGGER RTT 自带的上行缓冲把数据读走，
+应用里**不要**再放一份日志环形缓冲（那是白占 RAM，而且复位即清、还丢早期数据）。
+
+但**上电那一刻打印的东西必须装得进上行缓冲**。缓冲是个环形结构，
+目标复位会清空它；一段"突发"（上电时一口气打印的那些行）是**按固件产生的速度写进去的**，
+host 还没来得及抽走 —— 装不下的那部分**整段被丢掉**（`SEGGER_RTT_MODE_NO_BLOCK_SKIP` 下）。
+
+```c
+/* app/Config/SEGGER_RTT_Conf.h —— SEGGER 默认值，不要随手改大 */
+#define BUFFER_SIZE_UP                 (1024)
+#define SEGGER_RTT_MODE_DEFAULT        SEGGER_RTT_MODE_NO_BLOCK_SKIP
+```
+
+⇒ **正确的修法是减小上电突发，不是加大缓冲。**
+把缓冲从 1 KB 调到 4 KB 只是把容器换大，**掩盖**了"上电打印太多"这个真问题；
+真问题不解决，批次一多、突发一变大，迟早还是会撑爆。
+
+判断有没有撑爆，看两个数：
+- 上电突发实测占多少字节（`日志里第一段心跳之前的所有行`）；
+- `BUFFER_SIZE_UP` 减去它还剩多少余量。
+
+实测本工程：突发 **1017 B** / 缓冲 1024 B ⇒ **只剩 7 B 余量**，
+上电后头几条心跳（9~10 B/条）直接塞不进去 → **被整段丢掉**。
+
+`.scripts\rtt_logger.bat` 每次录制前会自动跑 `lib\rtt_conf_check.ps1` 报出工程里的实际配置，
+logger 自己的 stdout 也会打印通道的实际大小（`Size:  1024 bytes`），两个对不上就说明配置被覆盖了。
 
 判据（脚本自己看 Logger 的 stdout）：
 
@@ -199,12 +223,17 @@ JLinkRTTLogger.exe -Device YTM32B1MD14G0MLHT -If SWD -Speed 4000 -RTTChannel 0 <
 | `Searching for RTT Control Block...OK.` + 文件非空 | 0 | 录到了 |
 | 没有控制块 | 2 | 板子没跑 RTT 版本的固件 / 目标已停住 |
 | 连上了但窗口内 0 字节 | 3 | 目标这段时间没打印 |
+| 复位失败 | 5 | `--reset` 传了但复位没成功 |
+| 没给 `JLINK_BIN` | 6 | `--reset` 传了但工程没配 `JLINK_BIN` |
 
 注意：
 
-- **一个探针只能服务一个客户端**：RTT Viewer、IAR 调试会话、`flash.bat`、RTT Logger 四者互斥。
-- 录到的是**录制窗口内**的数据；目标复位后 RTT 上行缓冲被清空，复位前的数据取不回来。
-- 上行缓冲只有 1 KB，目标打印太快会丢字节（丢最旧的）—— 这是 RTT 协议本身的限制。
+- **目标复位会清空 RTT 上行缓冲**，复位前打印的内容等 logger 挂上来时已经没了 ⇒
+  "先烧录再录日志"天然抓不到开机那段。要开机段就用 `--reset`：
+  logger 先挂上，再用 J-Link 跑 `connect` / `r` / `g` / `exit` 复位并放行目标。
+  这两个会话会**同时挂在同一个探针上**（实测可行），别把它理解成"一个探针只能一个客户端"。
+- 但 **RTT Viewer / IAR 调试会话与 recorder 仍然互斥** —— 录制前先关掉。
+- 录到的是**录制窗口内**的数据。
 
 如果 RTT Viewer 显示 "No RTT block found"：
 

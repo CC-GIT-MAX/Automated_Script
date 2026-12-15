@@ -2,20 +2,27 @@
 
 ## 用途
 
-引导一个新项目接入 Codex 自动化。把核心脚本（`build` / `fix_build` / `flash` / `lib/` / 报告包装 / watcher）拷到目标项目的 `.scripts\`，从示例创建一份 `project.env.bat`，拷 `AGENTS.md`，更新 `.gitignore`，以及把 RTT 模板（`app_rtt_log.h` + `rtt\*`）拷到项目根（前提是仓库里有这些模板，**且项目还没集成官方 SEGGER RTT**）。
+引导一个新项目接入 agent 自动化。**不做默认脚本部署**：脚本按 `script_manifest.json` 的 profile 选择部署，未传 `--profile` 时一个脚本都不拷贝（只准备 `.scripts\project.env.bat` / `agents.imports.txt`、`AGENTS.md`、`.gitignore` 和可选 RTT sidecar）。选中的 profile 会按 `requires` 自动带出关联脚本（如 `fix-build` 带出 `build.bat` 与 `lib\agent_cli.ps1`）。部署结果写入 `.scripts\scripts.manifest`，后续 `update.bat` 只同步该清单内的脚本。
 
 ## 调用方式
 
 在**新项目**根目录：
 
 ```bat
-C:\path\to\template\new_project.bat
+REM 列出可用 profile（不创建任何文件）
+C:\path\to\template\new_project.bat --list-profiles
+
+REM 按 profile 部署（逗号分隔可组合多个；没有默认部署）
+C:\path\to\template\new_project.bat --profile fix-build,update
+C:\path\to\template\new_project.bat --profile iar-jlink,update
 ```
 
-可选参数：
+参数：
 
 | 参数 | 作用 |
 |---|---|
+| `--profile <name[,name...]>` | 要部署的 profile（逗号分隔，可重复传）；每个 profile 自动带出 `requires` 依赖。不传则**不部署任何脚本** |
+| `--list-profiles` | 只打印 `script_manifest.json` 中的 profile 列表并退出 |
 | `--no-sync-env` | 不做项目身份自动探测，也不刷新 `project.env.bat` 里的派生字段 |
 | `--private` | 私有模式：`.scripts\` 和生成的 `AGENTS.md` 全部留在本地，不进版本库（`.gitignore` 里加 `.scripts/` 和 `AGENTS.md`）。个人定制调试脚本用这个 |
 
@@ -37,20 +44,41 @@ Continue? [Y,N]
 
 新项目里会出现：
 
-- `.scripts\build.bat` — 从模板拷
-- `.scripts\fix_build.bat` — 从模板拷
-- `.scripts\flash.bat` — 从模板拷
-- `.scripts\rtt_viewer.bat` — 从模板拷
-- `.scripts\lib\common.bat` — 从模板拷
-- `.scripts\daily_report.bat` / `weekly_report.{bat,ps1}` / `monthly_report.{bat,ps1}` — 从模板拷
-- `.scripts\auto_build_watcher.ps1` — 从模板拷
-- `.scripts\update.bat` — 从模板拷
-- `.scripts\generate_agents.bat` / `generate_agents.ps1` / `agents_template.md` / `agents_fill_prompt.md` — 从模板拷
+- `.scripts\<profile 选中的脚本及依赖闭包>` — 仅当传 `--profile` 时按 `script_manifest.json` 拷贝
+- `.scripts\scripts.manifest` — 记录本次 `profiles` 与展开后的 `scripts`，供 `update.bat` 按清单同步
+- `.scripts\agents.imports.txt` — 从 `05_Documentation\templates\agents.imports.txt` 创建（如果还没有）
 - `.scripts\project.env.bat` — 从 `project.env.bat.example` 创建（如果还没有）
 - `AGENTS.md`（项目根）— 从模板拷（如果还没有）
 - `AGENTS.md`（项目根）— **由生成器产出**（见下）
-- `.gitignore` — 更新（加 `project.env.bat` / `build_logs\` / `flash_logs\` / `.scripts\reports\` / `.scripts\backup\`）
+- `.gitignore` — 更新（加 `build_logs\` / `flash_logs\` / `logs\` / RTT sidecar 条目，以及 **`.scripts\` 的共享清单白名单**，见下"`.scripts\` 只入库两个清单"）
 - `app_rtt_log.h` + `rtt\segger_rtt_stub.{h,c}` + `rtt\rtt_config.h`（仅当 `05_Documentation\templates\` 存在、**且项目里没有官方 SEGGER_RTT.h** 时；见下"RTT sidecar 的条件生成"）
+
+## `.scripts\` 只入库两个清单
+
+`.scripts\` 是**脚本仓安装到本机的产物**（真源在 `Automated_Script_Summary`），脚本本体不入库 —— 改了脚本仓再重装即可。
+随仓入库的只有两个**工程级清单**：
+
+| 文件 | 为什么必须入库 |
+|---|---|
+| `.scripts\agents.imports.txt` | 团队共享的导入清单，`generate_agents.ps1` 据此内联文档到 `AGENTS.md` |
+| `.scripts\scripts.manifest` | 本工程装了哪些 profile / 脚本。`update.bat` 按它同步；丢了就静默退回 legacy 硬编码清单 |
+
+`.gitignore` 写的规则（两种风格通用，见 WORKSPACE_MANAGEMENT.md §10.5）：
+
+```gitignore
+!/.scripts          # 放行 .scripts 目录
+/.scripts/*         # 但 .scripts 里的东西仍然排除
+!/.scripts/agents.imports.txt   # 只放行这两个共享清单
+!/.scripts/scripts.manifest
+```
+
+- **不要写成 `.scripts/`** —— 那会把两个清单一起排除，团队共享的导入清单就没了。
+- `project.env.bat` / `reports\` / `backup\` 都在 `.scripts\` 下面，被 `/.scripts/*` 一并排除，不需要单独写规则。
+- 白名单式 `.gitignore`（第一行 `/*`）**必须**有 `!/.scripts` 这一行：父目录被 `/*` 排除后 git 不再进入该目录，里面的 `!` 规则永远不生效。
+
+**实现坑（已踩）**：这几行以 `!` 开头，而 cmd 的**延迟展开会把未配对的 `!` 吃掉** —— 脚本主体是 `setlocal enabledelayedexpansion`，直接 `echo !/.scripts` 写出去的是 `/.scripts`（`!` 没了），白名单规则静默失效。
+所以 `:GITIGNORE_BLOCK` 整段包在 `setlocal DisableDelayedExpansion` / `endlocal` 之间（这段里没有 `!VAR!` 展开需求）。
+**改这段时别把 `!` 相关的行挪到 `endlocal` 之后。**
 
 ## 项目身份自动探测
 
@@ -106,8 +134,8 @@ bootstrap 不再从 `05_Documentation\AGENTS_md\AGENTS.md` 拷一份空模板，
 - **从目录树自动读的** → 目录结构表、源码层分布、入口点、是否已集成 SEGGER RTT。
 
 生成结果里有三段标注 `<!-- FILL:MODEL -->` 的内容（代码风格、架构与数据流、测试与验证），
-需要模型读代码后填 —— 跑 `.scripts\generate_agents.bat --codex` 即可，它会把
-`agents_fill_prompt.md` 交给 `codex exec`，提示词里指定了用 `codebase-onboarding` 技能。
+需要模型读代码后填 —— 跑 `.scripts\generate_agents.bat --agent` 即可，它会把
+`agents_fill_prompt.md` 经 `lib\agent_cli.ps1` 交给当前 agent CLI，提示词里指定了用 `codebase-onboarding` 技能。
 
 `AGENTS_IMPORTS` 支持导入任意文档（例如全局的 `C:\Users\25237\.codex\AGENTS.md`），
 生成时内联到末尾，标题层级自动下移一级。
@@ -155,6 +183,8 @@ bootstrap 不再从 `05_Documentation\AGENTS_md\AGENTS.md` 拷一份空模板，
 | 槽位 | 仓库内源 | 备注 |
 |---|---|---|
 | 入口脚本 | `02_Template_Management/new_project_bat/new_project.bat` | 其它路径用 `%~dp0` 和 `..\..` 解析 |
+| 脚本清单（必填） | `script_manifest.json` | 定义 scripts / profiles / requires；按 `--profile` 解析部署清单 |
+| 清单工具（必填） | `02_Template_Management/script_manifest_tools/manifest_tools.ps1` | 解析 profile、拷贝脚本、写 `.scripts\scripts.manifest` |
 | 必填模板源（运行时检查） | 见下表 | 缺文件时打印 `[ERROR] Required template file missing` 然后 exit 1 |
 
 **脚本读到的模板源（按脚本自身常量）**
@@ -164,15 +194,12 @@ bootstrap 不再从 `05_Documentation\AGENTS_md\AGENTS.md` 拷一份空模板，
 | `01_Build_Automation/build_bat/build.bat` | `.scripts\build.bat` |
 | `01_Build_Automation/fix_build_bat/fix_build.bat` | `.scripts\fix_build.bat` |
 | `01_Build_Automation/flash_bat/flash.bat` | `.scripts\flash.bat` |
-| `01_Build_Automation/rtt_viewer_bat/rtt_viewer.bat` | `.scripts\rtt_viewer.bat` |
 | `03_Helper_Libraries/common_bat/common.bat` | `.scripts\lib\common.bat` |
+| `03_Helper_Libraries/agent_cli_ps1/agent_cli.ps1` | `.scripts\lib\agent_cli.ps1` |
+| `03_Helper_Libraries/rtt_conf_check_ps1/rtt_conf_check.ps1` | `.scripts\lib\rtt_conf_check.ps1` |
 | `03_Helper_Libraries/prune_logs_ps1/prune_logs.ps1` | `.scripts\lib\prune_logs.ps1` |
+| `05_Documentation/templates/agents.imports.txt` | `.scripts\agents.imports.txt`（仅在还不存在时） |
 | `03_Helper_Libraries/detect_project_ps1/detect_project.ps1` | 不部署 —— 只在 bootstrap 时从模板侧调用 |
-| `02_Template_Management/daily_report_bat/daily_report.bat` | `.scripts\daily_report.bat` |
-| `02_Template_Management/weekly_report_bat/weekly_report.bat` | `.scripts\weekly_report.bat` |
-| `02_Template_Management/weekly_report_bat/weekly_report.ps1` | `.scripts\weekly_report.ps1` |
-| `02_Template_Management/monthly_report_bat/monthly_report.bat` | `.scripts\monthly_report.bat` |
-| `02_Template_Management/monthly_report_bat/monthly_report.ps1` | `.scripts\monthly_report.ps1` |
 | `04_File_Watcher/auto_build_watcher_ps1/auto_build_watcher.ps1` | `.scripts\auto_build_watcher.ps1` |
 | `02_Template_Management/update_bat/update.bat` | `.scripts\update.bat` |
 | `02_Template_Management/generate_agents_bat/generate_agents.bat` | `.scripts\generate_agents.bat` |
@@ -203,19 +230,15 @@ bootstrap 目标（新项目）**不**属于 bundle——它由对目标跑这�
 ## 移植后验证
 
 ```bat
-REM 1. 确认 18 个模板源都在共享仓库里
+REM 1. 确认 21 个模板源都在共享仓库里
 for %%F in (
     "01_Build_Automation\build_bat\build.bat"
     "01_Build_Automation\fix_build_bat\fix_build.bat"
     "01_Build_Automation\flash_bat\flash.bat"
-    "01_Build_Automation\rtt_viewer_bat\rtt_viewer.bat"
     "03_Helper_Libraries\common_bat\common.bat"
+    "03_Helper_Libraries\agent_cli_ps1\agent_cli.ps1"
     "03_Helper_Libraries\detect_project_ps1\detect_project.ps1"
-    "02_Template_Management\daily_report_bat\daily_report.bat"
-    "02_Template_Management\weekly_report_bat\weekly_report.bat"
-    "02_Template_Management\weekly_report_bat\weekly_report.ps1"
-    "02_Template_Management\monthly_report_bat\monthly_report.bat"
-    "02_Template_Management\monthly_report_bat\monthly_report.ps1"
+    "05_Documentation\templates\agents.imports.txt"
     "04_File_Watcher\auto_build_watcher_ps1\auto_build_watcher.ps1"
     "02_Template_Management\update_bat\update.bat"
     "02_Template_Management\generate_agents_bat\generate_agents.bat"

@@ -2,9 +2,9 @@
 
 ## 用途
 
-编译失败后自动修复的循环。调 `build.bat`；失败时调 Codex CLI 读最新日志并提出「一次只改 1 个文件」的修复建议。一直循环到 build 通过或达到 `MAX_RETRY` 上限。
+编译失败后自动修复的循环。调 `build.bat`；失败时通过 `lib\agent_cli.ps1` 调**当前运行的 agent CLI** 读最新日志并提出「一次只改 1 个文件」的修复建议。一直循环到 build 通过或达到 `MAX_RETRY` 上限。
 
-这个脚本**取代了过去把 build 错误粘到 Codex Desktop 的工作流**。
+这个脚本**取代了过去把 build 错误粘到聊天窗口的工作流**。
 
 ## 调用方式
 
@@ -20,8 +20,8 @@
 |---|---|
 | 0 | 编译通过（在重试预算内） |
 | 1 | 用完全部重试，编译仍然失败 |
-| 2 | `codex` 不在 PATH 里 |
-| 3 | 配置错误（缺 `project.env.bat`、`build.bat` 等） |
+| 2 | 当前 harness 的 agent CLI 不在 PATH（可用 `AGENT_HARNESS` / `AGENT_BIN` 覆盖） |
+| 3 | 配置错误（缺 `project.env.bat`、`build.bat`、`lib\agent_cli.ps1` 等） |
 
 ## 输入
 
@@ -31,37 +31,41 @@
 ## 输出
 
 - `build_logs/build_*.log` — 编译日志（由 `build.bat` 写）
-- Codex 修复输出（打到 stdout，可能含 diff）
+- agent 修复输出（打到 stdout，可能含 diff）
 - 最终退出码（见上表）
 
 ## 依赖
 
 - `.scripts\build.bat`（必须存在）
-- `codex` CLI 在 PATH
-- Codex sandbox 必须能写 `<PROJECT_ROOT>`（用 `-C <PROJECT_ROOT> -s workspace-write`）
+- `.scripts\lib\agent_cli.ps1`（必须存在；按当前 harness 选 CLI：`mcode` / `codex` / `claude` / `dsh`）
+- 当前 harness 的 CLI 在 PATH（或通过 `AGENT_HARNESS` / `AGENT_BIN` 指定）
+- agent 必须能以 workspace-write 模式写 `<PROJECT_ROOT>`
 
-## Codex 调用方式
+## Agent 调用方式
+
+脚本把下面的任务交给 `lib\agent_cli.ps1 -Sandbox workspace-write`，由它按当前 harness
+拼出对应命令（MiniMax Code → `mcode exec --cwd ...`，Codex → `codex exec -C ... -s workspace-write`，
+Claude → `claude -p --permission-mode acceptEdits`，DeepSeek → `dsh headless`）：
 
 ```
-codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ^
-  "Read the IAR build log at <LOG_PATH>. Project is <PROJECT_NAME> on MCU <MCU_FAMILY>.
-   Fix the compile errors following AGENTS.md rules. Constraints: do not modify
-   startup_*.s / startup_*.c; do not modify *.icf / *.sct linker scripts; do not
-   modify .ewp / .eww project files; change at most 1 file per cycle; do not commit;
-   print final git diff summary."
+"Read the IAR build log at <LOG_PATH>. Project is <PROJECT_NAME> on MCU <MCU_FAMILY>.
+ Fix the compile errors following AGENTS.md rules. Constraints: do not modify
+ startup_*.s / startup_*.c; do not modify *.icf / *.sct linker scripts; do not
+ modify .ewp / .eww project files; change at most 1 file per cycle; do not commit;
+ print final git diff summary."
 ```
 
-提示词里的硬约束（不动 startup/icf/ewp、每次最多 1 个文件、不 commit）是**第二道防线**——sandbox 限定写工作区，提示词进一步限定 Codex 能动什么。
+提示词里的硬约束（不动 startup/icf/ewp、每次最多 1 个文件、不 commit）是**第二道防线**——调用方的 sandbox/权限限定写工作区，提示词进一步限定 agent 能动什么。
 
 ## 已知问题
 
-- Codex 可能"修"了不想要的东西。每次成功后看 `git diff` 复核。
-- 触发 rate limit 时 Codex 返回非零。脚本**故意**继续 verify build（可能部分修复已经够）。
-- 提示词是统一模板。项目级约束编辑本脚本里的 `codex exec ... ^` 后的多行字符串。
+- agent 可能"修"了不想要的东西。每次成功后看 `git diff` 复核。
+- 触发 rate limit 时 agent 返回非零。脚本**故意**继续 verify build（可能部分修复已经够）。
+- 提示词是统一模板。项目级约束编辑本脚本里的 `-Prompt` 字符串。
 
-## 自定义 Codex 提示词
+## 自定义 agent 提示词
 
-用编辑器打开本脚本，找 `codex exec ... ^` 这一行，后面的多行字符串就是 prompt。可以加项目级约束，例如：
+用编辑器打开本脚本，找 `lib\agent_cli.ps1` 调用的 `-Prompt` 字符串。可以加项目级约束，例如：
 
 ```
 "Do not modify anything under driver/can/ (CAN stack is being reviewed separately).

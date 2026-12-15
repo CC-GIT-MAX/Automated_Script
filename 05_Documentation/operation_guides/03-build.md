@@ -147,7 +147,7 @@ set "KEEP_LOGS=5"
 - IAR 命令能单独运行但脚本失败：检查带空格路径是否完整写在变量中。
 - 日志为空：检查日志目录写权限。
 - Configuration 错误：回到[项目参数配置](02-project-config.md)。
-- 编译错误需要自动处理：继续阅读[Codex 自动修复](04-fix-build.md)。
+- 编译错误需要自动处理：继续阅读[agent 自动修复](04-fix-build.md)。
 
 ## 进阶：build 后接 flash（`build.bat flash`）
 

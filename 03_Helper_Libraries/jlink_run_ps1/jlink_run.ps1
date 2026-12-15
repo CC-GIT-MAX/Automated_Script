@@ -49,7 +49,7 @@ $args = @()
 if ($Device -ne '') { $args += @("-device", $Device) }
 $args += @("-if", $If, "-speed", $Speed, "-autoconnect", "1", "-CommanderScript", $Script)
 
-$tmpIn = Join-Path $env:TEMP ("codex_jlink_in_" + [Guid]::NewGuid().ToString('N') + ".txt")
+$tmpIn = Join-Path $env:TEMP ("agent_jlink_in_" + [Guid]::NewGuid().ToString('N') + ".txt")
 try {
     # Empty stdin: a question from J-Link can never wait for an answer.
     Set-Content -LiteralPath $tmpIn -Value '' -Encoding ascii

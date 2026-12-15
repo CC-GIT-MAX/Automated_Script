@@ -32,7 +32,15 @@ cmd /c "...\update_scripts.bat --apply --no-backup"
 
 ## 项目本地 update.bat
 
-`.scripts\update.bat` 是便捷包装器，但其中 `TEMPLATE_DIR` 必须改为当前机器的共享更新器目录。修改后可运行：
+`.scripts\update.bat` 是便捷包装器：它从脚本自身目录逐级向上查找模板仓（找含
+`scripts\*\02_Template_Management\update_scripts_bat\update_scripts.bat` 的祖先目录），
+并先 `pushd` 到项目根再调用共享更新器。找不到时设环境变量 `TEMPLATE_DIR` 覆盖：
+
+```bat
+set "TEMPLATE_DIR=<模板仓>\02_Template_Management\update_scripts_bat"
+```
+
+修改后可运行：
 
 ```powershell
 .\.scripts\update.bat

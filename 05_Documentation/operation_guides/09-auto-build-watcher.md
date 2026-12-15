@@ -76,5 +76,5 @@ $PSVersionTable.PSVersion                              # Major >= 5
 powershell -NoProfile -ExecutionPolicy Bypass -File .\.scripts\auto_build_watcher.ps1   # 启动，Ctrl+C 停止
 ```
 
-外部工具：PowerShell 5.0+、`codex` CLI（仅在修复提示时使用）、IAR 工具链（经由 `build.bat` 间接调用）。
+外部工具：PowerShell 5.0+、当前 harness 的 agent CLI（经 `agent_cli.ps1`，仅在修复提示时使用）、IAR 工具链（经由 `build.bat` 间接调用）。
 

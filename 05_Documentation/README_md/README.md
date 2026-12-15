@@ -98,7 +98,8 @@ Copying scripts...
 - 创建 `.scripts\` 目录
 - 拷贝 `build.bat`、`fix_build.bat`、`lib\`
 - 从模板创建 `.scripts\project.env.bat`
-- 更新 `.gitignore`，加 `project.env.bat` 和 `build_logs\`
+- 更新 `.gitignore`：加 `build_logs\` 等运行产物条目，并把 `.scripts\` 设成**只入库两个共享清单**
+  （`agents.imports.txt` + `scripts.manifest`），脚本副本本身不入库
 
 ### 第 4 步：编辑 `project.env.bat`
 

@@ -8,7 +8,7 @@
 
 ## 仓库定位
 
-本仓库是所有 Codex-automation 脚本（跨嵌入式 IAR 以及其它项目）的**汇总、版本控制、治理中心**。脚本按下面的顶层目录组织：
+本仓库是所有 Agent-automation 脚本（跨嵌入式 IAR 以及其它项目）的**汇总、版本控制、治理中心**。脚本按下面的顶层目录组织：
 
 | 文件夹 | 用途 |
 |---|---|
@@ -68,16 +68,18 @@
 - **永远不要**在脚本里直接用 `Get-FileHash`。某些 PowerShell 5.1 环境里它不存在。用 .NET 的 `[System.Security.Cryptography.SHA256]` 类直接算。
 - **永远不要**在 `for (...)` 块内用 `call :label`（子例程）。cmd 解析器找不到 label。改成 inline。
 
-### 4. Codex 集成
+### 4. Agent 集成
 
-Codex CLI 调用必须是 `codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ...`
+所有脚本对外的 agent 调用一律通过 `agent_cli.ps1`（仓库源 `03_Helper_Libraries/agent_cli_ps1/agent_cli.ps1`，项目部署在 `.scripts\lib\agent_cli.ps1`），**不要**在单个脚本里写死某个 harness 的命令：
 
-- `exec` — 非交互模式（交互模式需要 TTY）
-- `--skip-git-repo-check` — 允许在 git 仓库外跑
-- `-C` — 设工作根（让 sandbox 覆盖整个项目）
-- `-s workspace-write` — 让 Codex 编辑源文件
+- 当前会话是 MiniMax Code → `mcode exec --cwd <PROJECT_ROOT> --prompt-mode coding ...`
+- 当前会话是 Codex → `codex exec --skip-git-repo-check -C "<PROJECT_ROOT>" -s workspace-write ...`
+- 当前会话是 Claude Code → `claude -p ...`（写工作区时带 `--permission-mode acceptEdits`）
+- 当前会话是 DeepSeek Harness → `dsh headless ...`
 
-Codex 用于 compile-fix 的 prompt 必须包含硬约束：
+当前 harness 由 env 标记（`MCODE_*` / `CODEX_*` / `CLAUDECODE` / `DSH_*`）和父进程链识别；也可用 `AGENT_HARNESS` 或 `AGENT_BIN` 显式覆盖。识别到当前 harness 后**不允许静默改用别的 harness**。
+
+agent 用于 compile-fix 的 prompt 必须包含硬约束：
 
 - "Do not modify startup_*.s / startup_*.c"
 - "Do not modify *.icf / *.sct linker scripts"
@@ -85,7 +87,7 @@ Codex 用于 compile-fix 的 prompt 必须包含硬约束：
 - "Change at most 1 file per cycle"
 - "Do not commit"
 
-**永远不要**在自动化里用顶层 `codex` 命令——它需要 TTY。
+**永远不要**在自动化脚本里直接写顶层 `codex` 命令——统一走 `agent_cli.ps1`。
 
 ### 5. 安全保证（任何"会改文件"的脚本必须遵守）
 
@@ -106,7 +108,7 @@ Codex 用于 compile-fix 的 prompt 必须包含硬约束：
 |---|---|
 | 仓库内必填文件 | 脚本读 / 调 / `copy /Y` 的**每个**其它仓库文件，给出相对仓库根的路径 |
 | 项目本地必填文件 | 脚本从它部署到的项目里读的每个文件（例如 `.scripts\project.env.bat`） |
-| 外部工具依赖 | 脚本调用的非仓库二进制（`iarbuild.exe`、`codex`、PowerShell 版本等） |
+| 外部工具依赖 | 脚本调用的非仓库二进制（`iarbuild.exe`、当前 agent CLI（`mcode`/`codex`/`claude`/`dsh`）、PowerShell 版本等） |
 | Bundle 根（复制出时） | 移植时复现的精确目录布局——例如 `.scripts\build.bat` + `.scripts\lib\common.bat` |
 | 复制后清单 | 复制后验证的最小步骤（例如"跑一次 `build.bat build` 确认 exit 0"） |
 
@@ -139,19 +141,34 @@ Codex 用于 compile-fix 的 prompt 必须包含硬约束：
 
 根 `AGENTS.md`（本文件）是规则册。Per-script `AGENTS.md` 是操作手册。两份都要读。
 
+## 脚本库检索、复用与准入（AI 必读）
+
+本仓库的脚本库主要给 AI 使用：**先检索脚本库，再决定移植还是新建**。
+
+- 新任务需要自动化脚本时，先读 [`script_manifest.json`](script_manifest.json) 与 [`SCRIPT_LIBRARY.md`](SCRIPT_LIBRARY.md)，并可用
+  `02_Template_Management/script_manifest_tools/manifest_tools.ps1 -Action Catalog / ListProfiles / Resolve -Profiles <name>` 检索。
+- 有匹配脚本：优先移植，不重复实现；按 manifest 的 `source -> target` 并带齐 `requires` 依赖闭包。新项目用
+  `new_project.bat --profile <name[,name...]>`（无默认部署）；已有 `scripts.manifest` 的项目用 `update.bat` 同步。
+- 没有匹配脚本：才在模板仓新建。关联脚本必须用 manifest 的 `requires` 绑定（例如 `fix_build` 绑定 `build` + `agent_cli`），
+  不能只在文档里口口相传。
+- **项目里反复使用且通用的脚本必须上收入库**：先抽象掉项目专有路径/芯片/ID/硬编码 → 补 per-script `AGENTS.md`
+  （含依赖清单与 `## Transplant checklist`）→ 在 `script_manifest.json` 注册并加入 profile → 在 `SCRIPT_LIBRARY.md` 登记 →
+  通过最小验证并记 `CHANGELOG.md`。**没有统一文档、未登记 manifest、或可复用性不足的脚本不允许存入脚本库**；
+  项目专用脚本留在项目自身目录并标明不可复用。
+
 ## 如何新增脚本（总结）
 
-完整细节见 [`_REPOSITORY_STRUCTURE.md`](_REPOSITORY_STRUCTURE.md)。要点：
+完整细节见 [`_REPOSITORY_STRUCTURE.md`](_REPOSITORY_STRUCTURE.md) 与 [`SCRIPT_LIBRARY.md`](SCRIPT_LIBRARY.md)。要点：
 
-1. **规划**：开 issue 或在 `_tracking/TODO.md` 加一条
-2. **选分类**：顶层目录怎么选（看上表）
-3. **写脚本**：按本文件的所有规则
-4. **加 `AGENTS.md`**：在脚本目录里，按上面的 6 段约定
-5. **加一行**到 `_tracking/CHANGELOG.md`（带日期）
-6. **如果改了 bootstrap**（新文件被 `new_project.bat` 拷贝）：
-   - 改 `02_Template_Management/new_project_bat/new_project.bat`
-   - 改 `02_Template_Management/update_scripts_bat/update_scripts.bat`，把新文件加进显式同步清单
-7. **Commit + push** 到远端
+1. **先检索**：按 `script_manifest.json` / `SCRIPT_LIBRARY.md` 确认没有可复用脚本；有则移植，不重写
+2. **规划**：开 issue 或在 `_tracking/TODO.md` 加一条
+3. **选分类**：顶层目录怎么选（看上表）
+4. **写脚本**：按本文件的所有规则，去除项目专有硬编码
+5. **加 `AGENTS.md`**：在脚本目录里，按上面的 6 段约定 + 依赖清单 + Transplant checklist
+6. **登记脚本库**：在 `script_manifest.json` 的 `scripts` 加 `source/target/requires/description`，加入合适的 `profiles`；在 `SCRIPT_LIBRARY.md` 目录表登记
+7. **加一行**到 `_tracking/CHANGELOG.md`（带日期）
+8. **如果改了 bootstrap/同步行为**：改 `new_project.bat` / `update_scripts.bat` 并按 manifest 方案验证；模板侧工具才需要手工改同步逻辑
+9. **Commit + push** 到远端
 
 ## Git workflow
 
@@ -167,22 +184,24 @@ git push origin main
 - 看 `git diff` 确认只改了预期文件
 - 更新 `_tracking/CHANGELOG.md`
 
-## codex 自驱工作流禁止条款（硬约束）
+## agent 自驱工作流禁止条款（硬约束）
 
-当 codex 在用户的一次会话中按 `codex_prompt_library.md` §12 五步 SOP 自主完成"改代码 → 编译 → 烧录 → 验证 → 报告"时，仅以下两条是硬约束（其它都是经验，不进入硬约束）。
+当 agent 在用户的一次会话中按 `codex_prompt_library.md` §12 五步 SOP 自主完成"改代码 → 编译 → 烧录 → 验证 → 报告"时，仅以下两条是硬约束（其它都是经验，不进入硬约束）。
 
 - 跑完**必须**把摘要追加到 `<PROJECT_ROOT>\.scripts\reports\daily\YYYY-MM-DD.md`（通过 `daily_report.bat --append` 或同等手段）；**不要** commit。
-- 自驱流程**不动** `06_Project_Examples/`——那是 `new_project.bat` 给人照抄 env 字段的本地模板，不是 codex 调研源。
+- 自驱流程**不动** `06_Project_Examples/`——那是 `new_project.bat` 给人照抄 env 字段的本地模板，不是 agent 调研源。
 
 ## Pointers
 
+- **`SCRIPT_LIBRARY.md`** —— 脚本库统一管理文档：AI 检索流程、复用/准入规则、profile 与全部脚本目录
+- **`script_manifest.json`** —— 机器可读脚本清单（source/target/requires/description/profiles）
 - **`_REPOSITORY_STRUCTURE.md`** —— 仓库如何组织、如何新增脚本
 - **`README.md`** —— 用户面向的快速上手
 - **`MANIFEST.md`** —— 文件索引
 - **`05_Documentation/AGENTS.md`** —— 文档目录总览
 - **`05_Documentation/README_md/README.md`** —— 模板的正式 README
 - **`05_Documentation/AGENTS_md/AGENTS.md`** —— per-project `AGENTS.md` 模板
-- **`05_Documentation/codex_prompt_library/codex_prompt_library.md`** —— 我们用到的所有 Codex 提示词
+- **`05_Documentation/codex_prompt_library/codex_prompt_library.md`** —— 我们用到的所有 agent 提示词（文件名沿用历史路径）
 - **`05_Documentation/fill_in_checklist/AGENTS_FILL_IN_CHECKLIST.md`** —— 填 `project.env.bat` 和 `AGENTS.md` 占位符的清单
 - **`05_Documentation/agent_integration/AGENTS.md`** —— agent 集成目录（skill 路由表、脚本功能分类、MCP 壳的分工）
 - **`_tracking/TODO.md`** —— 待办任务

@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "description": "Script inventory for profile-based deployment. Sources are relative to the template repo root; targets are relative to the project root. Related scripts are pulled together via requires (transitive).",
+  "scripts": {
+    "common": {
+      "source": "03_Helper_Libraries/common_bat/common.bat",
+      "target": ".scripts/lib/common.bat",
+      "requires": [],
+      "description": "加载 project.env.bat、解析 PROJECT_ROOT 与公共默认值（所有脚本的基础依赖）"
+    },
+    "iar_log_check": {
+      "source": "03_Helper_Libraries/iar_log_check_ps1/iar_log_check.ps1",
+      "target": ".scripts/lib/iar_log_check.ps1",
+      "requires": [],
+      "description": "解析 IAR 构建日志的告警/错误总数并执行质量门禁"
+    },
+    "prune_logs": {
+      "source": "03_Helper_Libraries/prune_logs_ps1/prune_logs.ps1",
+      "target": ".scripts/lib/prune_logs.ps1",
+      "requires": [],
+      "description": "按保留数量清理构建/烧录日志目录"
+    },
+    "jlink_run": {
+      "source": "03_Helper_Libraries/jlink_run_ps1/jlink_run.ps1",
+      "target": ".scripts/lib/jlink_run.ps1",
+      "requires": [],
+      "description": "以硬超时运行 J-Link Commander 会话脚本，防止弹窗/挂死"
+    },
+    "jlink_result": {
+      "source": "03_Helper_Libraries/jlink_result_ps1/jlink_result.ps1",
+      "target": ".scripts/lib/jlink_result.ps1",
+      "requires": [],
+      "description": "解析 J-Link 会话日志，判定烧录/校验结果与设备是否被固定"
+    },
+    "jlink_device": {
+      "source": "03_Helper_Libraries/jlink_device_ps1/jlink_device.ps1",
+      "target": ".scripts/lib/jlink_device.ps1",
+      "requires": [],
+      "description": "手工把模糊芯片名解析为 J-Link 精确 device 名（ExpDevList 诊断）"
+    },
+    "jlink_inject": {
+      "source": "03_Helper_Libraries/jlink_inject_ps1/jlink_inject.ps1",
+      "target": ".scripts/lib/jlink_inject.ps1",
+      "requires": [
+        "jlink_run"
+      ],
+      "description": "通过 J-Link 执行运行时寄存器/内存故障注入（依赖 jlink_run）"
+    },
+    "rtt_logger_ps1": {
+      "source": "03_Helper_Libraries/rtt_logger_ps1/rtt_logger.ps1",
+      "target": ".scripts/lib/rtt_logger.ps1",
+      "requires": [
+        "jlink_run"
+      ],
+      "description": "J-Link RTT Logger 限时录制实现，判定控制块与数据是否收到"
+    },
+    "rtt_conf_check": {
+      "source": "03_Helper_Libraries/rtt_conf_check_ps1/rtt_conf_check.ps1",
+      "target": ".scripts/lib/rtt_conf_check.ps1",
+      "requires": [],
+      "description": "检查 SEGGER_RTT_Conf.h 上行缓冲大小与写入模式"
+    },
+    "agent_cli": {
+      "source": "03_Helper_Libraries/agent_cli_ps1/agent_cli.ps1",
+      "target": ".scripts/lib/agent_cli.ps1",
+      "requires": [],
+      "description": "按当前 harness（mcode/codex/claude/dsh）调用对应 agent CLI"
+    },
+    "build": {
+      "source": "01_Build_Automation/build_bat/build.bat",
+      "target": ".scripts/build.bat",
+      "requires": [
+        "common",
+        "iar_log_check",
+        "prune_logs"
+      ],
+      "description": "IAR 编译入口：抓取日志、质量门禁、日志清理"
+    },
+    "flash": {
+      "source": "01_Build_Automation/flash_bat/flash.bat",
+      "target": ".scripts/flash.bat",
+      "requires": [
+        "common",
+        "jlink_run",
+        "jlink_result",
+        "prune_logs"
+      ],
+      "description": "J-Link 烧录+校验入口：检查镜像、超时运行、日志判定"
+    },
+    "rtt_logger": {
+      "source": "01_Build_Automation/rtt_logger_bat/rtt_logger.bat",
+      "target": ".scripts/rtt_logger.bat",
+      "requires": [
+        "common",
+        "rtt_logger_ps1",
+        "rtt_conf_check",
+        "jlink_run"
+      ],
+      "description": "RTT 录制入口：采集日志，支持 --reset 抓开机段"
+    },
+    "fix_build": {
+      "source": "01_Build_Automation/fix_build_bat/fix_build.bat",
+      "target": ".scripts/fix_build.bat",
+      "requires": [
+        "build",
+        "agent_cli"
+      ],
+      "description": "编译失败自动修复循环：build.bat + 当前 agent（经 agent_cli）"
+    },
+    "generate_agents_ps1": {
+      "source": "02_Template_Management/generate_agents_bat/generate_agents.ps1",
+      "target": ".scripts/generate_agents.ps1",
+      "requires": [
+        "agents_template",
+        "agents_fill_prompt",
+        "agent_cli"
+      ],
+      "description": "生成项目根 AGENTS.md：读取 env/.ewp/源码树并保留模型填充段"
+    },
+    "generate_agents_bat": {
+      "source": "02_Template_Management/generate_agents_bat/generate_agents.bat",
+      "target": ".scripts/generate_agents.bat",
+      "requires": [
+        "common",
+        "generate_agents_ps1",
+        "agents_template",
+        "agents_fill_prompt"
+      ],
+      "description": "generate_agents 包装入口，支持 --agent 交给当前 agent 补段"
+    },
+    "agents_template": {
+      "source": "02_Template_Management/generate_agents_bat/agents_template.md",
+      "target": ".scripts/agents_template.md",
+      "requires": [],
+      "description": "项目 AGENTS.md 骨架模板（含 FILL:MODEL 段）"
+    },
+    "agents_fill_prompt": {
+      "source": "02_Template_Management/generate_agents_bat/agents_fill_prompt.md",
+      "target": ".scripts/agents_fill_prompt.md",
+      "requires": [],
+      "description": "让 agent 补齐 AGENTS.md 代码分析段的提示词模板"
+    },
+    "auto_build_watcher": {
+      "source": "04_File_Watcher/auto_build_watcher_ps1/auto_build_watcher.ps1",
+      "target": ".scripts/auto_build_watcher.ps1",
+      "requires": [
+        "build",
+        "fix_build"
+      ],
+      "description": "监听源码保存并触发 build.bat / fix_build.bat"
+    },
+    "daily_report": {
+      "source": "02_Template_Management/daily_report_bat/daily_report.bat",
+      "target": ".scripts/daily_report.bat",
+      "requires": [
+        "common"
+      ],
+      "description": "创建/追加每日工作报告 Markdown"
+    },
+    "weekly_report_bat": {
+      "source": "02_Template_Management/weekly_report_bat/weekly_report.bat",
+      "target": ".scripts/weekly_report.bat",
+      "requires": [
+        "common",
+        "weekly_report_ps1"
+      ],
+      "description": "周报生成入口（可选调用当前 agent 合成）"
+    },
+    "weekly_report_ps1": {
+      "source": "02_Template_Management/weekly_report_bat/weekly_report.ps1",
+      "target": ".scripts/weekly_report.ps1",
+      "requires": [
+        "agent_cli"
+      ],
+      "description": "周报生成引擎：汇总区间日报并可选调用 agent 合成"
+    },
+    "monthly_report_bat": {
+      "source": "02_Template_Management/monthly_report_bat/monthly_report.bat",
+      "target": ".scripts/monthly_report.bat",
+      "requires": [
+        "common",
+        "monthly_report_ps1"
+      ],
+      "description": "月报生成入口（可选调用当前 agent 合成）"
+    },
+    "monthly_report_ps1": {
+      "source": "02_Template_Management/monthly_report_bat/monthly_report.ps1",
+      "target": ".scripts/monthly_report.ps1",
+      "requires": [
+        "agent_cli"
+      ],
+      "description": "月报生成引擎：汇总月内日报/周报并可选调用 agent 合成"
+    },
+    "update": {
+      "source": "02_Template_Management/update_bat/update.bat",
+      "target": ".scripts/update.bat",
+      "requires": [],
+      "autoSync": false,
+      "description": "项目内模板同步包装：定位模板仓并调用 update_scripts.bat"
+    }
+  },
+  "profiles": {
+    "iar-build": {
+      "description": "IAR compile + warning/error quality gate",
+      "scripts": [
+        "build"
+      ]
+    },
+    "jlink-flash": {
+      "description": "J-Link flash download + verify",
+      "scripts": [
+        "flash"
+      ]
+    },
+    "rtt-logger": {
+      "description": "J-Link RTT logger capture + RTT buffer check",
+      "scripts": [
+        "rtt_logger"
+      ]
+    },
+    "generate-agents": {
+      "description": "Generate project AGENTS.md (with --agent support)",
+      "scripts": [
+        "generate_agents_bat"
+      ]
+    },
+    "fix-build": {
+      "description": "Compile-fix loop (pulls build + agent_cli as dependencies)",
+      "scripts": [
+        "fix_build"
+      ]
+    },
+    "watcher": {
+      "description": "Save-triggered build watcher (pulls build + fix_build)",
+      "scripts": [
+        "auto_build_watcher"
+      ]
+    },
+    "reports": {
+      "description": "Daily / weekly / monthly report scripts",
+      "scripts": [
+        "daily_report",
+        "weekly_report_bat",
+        "monthly_report_bat"
+      ]
+    },
+    "jlink-diag": {
+      "description": "Optional manual J-Link device-name resolver",
+      "scripts": [
+        "jlink_device"
+      ]
+    },
+    "jlink-inject": {
+      "description": "Runtime fault injection via J-Link (pulls jlink_run)",
+      "scripts": [
+        "jlink_inject"
+      ]
+    },
+    "update": {
+      "description": "Project-local template update wrapper",
+      "scripts": [
+        "update"
+      ]
+    },
+    "iar-jlink": {
+      "description": "Combined IAR build + J-Link flash + RTT logger bundle",
+      "includes": [
+        "iar-build",
+        "jlink-flash",
+        "rtt-logger"
+      ]
+    }
+  }
+}

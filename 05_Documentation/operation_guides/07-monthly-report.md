@@ -2,30 +2,30 @@
 
 ## 用途
 
-采集指定月份的日报，并可参考周报，通过 Codex 生成月度总结、统计、风险和下月计划。用户运行 `.bat`，`.ps1` 是内部实现。
+采集指定月份的日报，并可参考周报，通过 agent 生成月度总结、统计、风险和下月计划。用户运行 `.bat`，`.ps1` 是内部实现。
 
 ## 命令
 
 ```powershell
 .\.scripts\monthly_report.bat
 .\.scripts\monthly_report.bat --month 2026-07
-.\.scripts\monthly_report.bat --no-codex
-.\.scripts\monthly_report.bat --month 2026-07 --no-codex
+.\.scripts\monthly_report.bat --no-agent
+.\.scripts\monthly_report.bat --month 2026-07 --no-agent
 ```
 
 | 参数 | 作用 |
 |---|---|
 | 无参数 | 当前月份 |
 | `--month YYYY-MM` | 指定月份 |
-| `--no-codex` | 只生成手动汇总模板 |
+| `--no-agent` | 只生成手动汇总模板 |
 
 ## 推荐首次验证
 
 ```powershell
-.\.scripts\monthly_report.bat --month 2026-07 --no-codex
+.\.scripts\monthly_report.bat --month 2026-07 --no-agent
 ```
 
-先确认日报采集范围，再使用 Codex 模式。
+先确认日报采集范围，再使用 agent 模式。
 
 ## 输出
 
@@ -39,7 +39,7 @@
 
 - 月份格式必须是 `YYYY-MM`。
 - 日报数量为 0：检查 `.scripts\reports\daily` 中的日期。
-- Codex 汇总内容不准确：先修正日报原始信息，再重新生成；源数据质量决定汇总质量。
+- agent 汇总内容不准确：先修正日报原始信息，再重新生成；源数据质量决定汇总质量。
 - 不要直接修改 `monthly_report.ps1` 的生成提示，除非同时更新脚本规范和本指南。
 
 ## 依赖文件清单与移植
@@ -73,11 +73,11 @@ test -f .scripts\monthly_report.bat               REM 批处理入口存在
 test -f .scripts\monthly_report.ps1               REM PowerShell 伴生脚本与 .bat 同目录
 test -f .scripts\lib\common.bat                  REM 环境加载器存在
 test -f .scripts\project.env.bat                 REM 配置存在
-.scripts\monthly_report --no-codex 2026-07       REM 月份参数可用
-.scripts\monthly_report --no-codex --from 2026-07-01 --to 2026-07-31   REM 显式区间可用
-.scripts\monthly_report --no-codex               REM 默认当月可用
+.scripts\monthly_report --no-agent 2026-07       REM 月份参数可用
+.scripts\monthly_report --no-agent --from 2026-07-01 --to 2026-07-31   REM 显式区间可用
+.scripts\monthly_report --no-agent               REM 默认当月可用
 dir .scripts\reports\monthly                     REM 输出文件存在
 ```
 
-外部工具：PowerShell 5.1+、`codex` CLI（除非使用 `--no-codex`）。
+外部工具：PowerShell 5.1+、当前 harness 的 agent CLI（`mcode`/`codex`/`claude`/`dsh`，除非使用 `--no-agent`）。
 

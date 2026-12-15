@@ -6,7 +6,7 @@ REM
 REM  Usage (from project root):
 REM      .scripts\weekly_report                              REM this week (Mon-Sun)
 REM      .scripts\weekly_report --from 2026-07-06 --to 2026-07-12   explicit range
-REM      .scripts\weekly_report --no-codex                   skip Codex, manual template only
+REM      .scripts\weekly_report --no-agent                   skip agent, manual template only
 REM ============================================================
 
 setlocal enabledelayedexpansion
@@ -30,7 +30,7 @@ for %%A in (%*) do (
         set "PENDING="
     ) else (
         set "KNOWN=0"
-        if /i "%%~A"=="--no-codex" set _WR_ARGS=!_WR_ARGS! -NoCodex & set "KNOWN=1"
+        if /i "%%~A"=="--no-agent" set _WR_ARGS=!_WR_ARGS! -NoAgent & set "KNOWN=1"
         if /i "%%~A"=="--from" set "PENDING=--from" & set "KNOWN=1"
         if /i "%%~A"=="--to" set "PENDING=--to" & set "KNOWN=1"
         if "!KNOWN!"=="0" set _WR_ARGS=!_WR_ARGS! %%A

@@ -10,7 +10,7 @@
 
 ```powershell
 .\.scripts\generate_agents.bat             # 只按配置重新生成
-.\.scripts\generate_agents.bat --codex     # 生成后让 Codex 用 codebase-onboarding 补齐代码分析段
+.\.scripts\generate_agents.bat --agent     # 生成后让 Codex 用 codebase-onboarding 补齐代码分析段
 ```
 
 ## 数据从哪来
@@ -27,7 +27,7 @@
 
 1. **填 `project.env.bat` 里的 `AGENTS_*` 字段。** 留空不会瞎猜，会在生成结果里留一条
    "待补充" 占位，并注明该改哪个字段。
-2. **跑一次 `--codex`。** 生成结果里有三段标注 `<!-- FILL:MODEL -->` 的内容
+2. **跑一次 `--agent`。** 生成结果里有三段标注 `<!-- FILL:MODEL -->` 的内容
    （代码风格、架构与数据流、测试与验证），需要模型读代码后填。
    `agents_fill_prompt.md` 就是给模型用的提示词，也可以直接贴给 Codex。
 

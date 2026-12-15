@@ -8,7 +8,11 @@
 | `skills/embedded-automation/SKILL.md` | agent 的触发条件 + 按功能类型分的路由表 | 脚本分类、命令、判据变化时 |
 | `skills/embedded-automation/references/script_catalog.md` | **全量入口脚本的功能分类登记**（唯一分类来源） | 新增/重命名/下线入口脚本时 |
 | `skills/embedded-automation/references/mcp_tools.md` | MCP tool 的参数契约与失败码速查 | MCP server 的 tool 签名变化时 |
-| `install_skills.bat` | 把 skill 源分发到 Codex / Claude / agents 三端（幂等建符号链接） | 分发路径变化时 |
+| `skills/embedded-automation/references/dependencies.md` | 新项目接入这套工具的依赖清单（脚本栈 / env 必填键 / MCP / 硬件） | 部署方式、env 键、脚本清单变化时 |
+| `install_skills.bat` | 把 skill 源分发到 4 个宿主（幂等，**复制**模式）：Codex `~\.codex\skills`、MiniMax Code `~\.minimax\skills`、Claude CLI `$CLAUDE_CONFIG_DIR\skills`、Claude Desktop `desktop-data\.claude\skills`。共享层 `~\.agents\skills` **不是**目标（会被扫到两次） | 分发路径变化时 |
+
+> **改了 skill 源必须重跑 `install_skills.bat`** —— 本机是复制模式，不重跑的话各宿主拿到的还是旧副本
+> （路由表和"先检索脚本库"这类规则会缺失）。跑完用哈希比对确认 4 份内容一致。
 
 ## 与外部工程的关系
 
@@ -30,6 +34,8 @@ MCP 壳（结构化 tool）不在本仓库，在
 
 1. `skills/embedded-automation/references/script_catalog.md`（分类登记，唯一来源）
 2. `skills/embedded-automation/SKILL.md` 的路由表（agent 读）
+
+> 改完 `SKILL.md` 或 `references\*` 还要重跑 `install_skills.bat` 把副本分发到 4 个宿主。
 
 ## 文档版本管理
 

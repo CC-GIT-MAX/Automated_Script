@@ -10,7 +10,8 @@
     做的事（对应工作区总纲 §10「新工程接入清单」）：
       1. 校验工作区根（必须同时含 Project\ 与 shared\）
       2. 建 <工程根>\docs\
-      3. 写六份文档骨架：INDEX / STATUS / DECISIONS / KNOWN_ISSUES / WRITEBACK_RULES
+      3. 写七份文档骨架：INDEX / STATUS / DECISIONS / KNOWN_ISSUES / WRITEBACK_RULES /
+         PRECHECK_CHECKLIST / NOTES
          + PROJECT_META.psd1（芯片归属声明，聚合脚本按它分组）
       4. 往 .gitignore 补规则：/AGENTS.md 与 /docs/UM-*.pdf（文档体系专属），
          外加一整块 IAR 调试会话状态规则（*.dbgdt / *.dnx / *.wsdt / *.crun /
@@ -108,9 +109,9 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 # ---- 文档模板（放在本脚本旁边的 templates\ 目录） ------------------------------
 $TemplateDir = Join-Path $PSScriptRoot 'templates'
-# 五份 md 文档 + 一份 psd1（芯片归属声明）。
+# 七份 md 文档 + 一份 psd1（芯片归属声明）。
 # psd1 单独处理：它不是 md，模板里的占位符语义也不同（数组字面量）。
-$TemplateNames = @('INDEX.md', 'STATUS.md', 'DECISIONS.md', 'KNOWN_ISSUES.md', 'WRITEBACK_RULES.md')
+$TemplateNames = @('INDEX.md', 'STATUS.md', 'DECISIONS.md', 'KNOWN_ISSUES.md', 'WRITEBACK_RULES.md', 'PRECHECK_CHECKLIST.md', 'NOTES.md')
 $MetaTemplateName = 'PROJECT_META.psd1'
 
 # ---- .gitignore 规则 ------------------------------------------------------------

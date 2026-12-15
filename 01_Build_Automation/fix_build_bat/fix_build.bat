@@ -9,7 +9,7 @@ REM
 REM  Exit codes:
 REM      0 = build passed
 REM      1 = max_retry exhausted
-REM      2 = codex command not found
+REM      2 = agent CLI not found
 REM      3 = config / path error
 REM ============================================================
 
@@ -30,8 +30,11 @@ echo  Project root : %PROJECT_ROOT%
 echo  Max retry    : %MAX_RETRY%
 echo ============================================================
 
-where codex >nul 2>&1
-if errorlevel 1 goto :NO_CODEX
+set "AGENT_CLI=%~dp0lib\agent_cli.ps1"
+if not exist "%AGENT_CLI%" goto :NO_AGENT_HELPER
+
+powershell -NoProfile -ExecutionPolicy Bypass -File "%AGENT_CLI%" -ProjectRoot "%PROJECT_ROOT%" -CheckOnly
+if errorlevel 1 goto :NO_AGENT
 
 if not exist "%~dp0build.bat" goto :NO_BUILDBAT
 
@@ -60,7 +63,7 @@ for /l %%A in (1,1,%MAX_RETRY%) do (
         goto :DONE
     )
 
-    echo [FAIL] Build failed, invoking codex...
+    echo [FAIL] Build failed, invoking agent...
 
     set "LATEST_LOG="
     for /f "delims=" %%F in ('dir /b /od /a-d "%LOG_DIR_ABS%\build_*.log" 2^>nul') do set "LATEST_LOG=%%F"
@@ -73,22 +76,29 @@ for /l %%A in (1,1,%MAX_RETRY%) do (
 
     set "LOG_PATH=%LOG_DIR_ABS%\!LATEST_LOG!"
     echo   Log file: !LOG_PATH!
-    echo   Calling codex to fix...
+    echo   Calling agent to fix...
 
-    codex exec --skip-git-repo-check -C "%PROJECT_ROOT%" -s workspace-write "Read the IAR build log at !LOG_PATH!. Project is %PROJECT_NAME% on MCU %MCU_FAMILY%. Fix the compile errors following AGENTS.md rules. Constraints: do not modify startup_*.s / startup_*.c; do not modify *.icf / *.sct linker scripts; do not modify .ewp / .eww project files; change at most 1 file per cycle; do not commit; print final git diff summary."
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%AGENT_CLI%" -ProjectRoot "%PROJECT_ROOT%" -Sandbox workspace-write -Prompt "Read the IAR build log at !LOG_PATH!. Project is %PROJECT_NAME% on MCU %MCU_FAMILY%. Fix the compile errors following AGENTS.md rules. Constraints: do not modify startup_*.s / startup_*.c; do not modify *.icf / *.sct linker scripts; do not modify .ewp / .eww project files; change at most 1 file per cycle; do not commit; print final git diff summary."
 
-    set "CODEX_RC=!ERRORLEVEL!"
-    if !CODEX_RC! NEQ 0 echo [WARN] codex returned non-zero exit code !CODEX_RC!, continuing to verify build.
+    set "AGENT_RC=!ERRORLEVEL!"
+    if !AGENT_RC! NEQ 0 echo [WARN] agent returned non-zero exit code !AGENT_RC!, continuing to verify build.
 
     if %%A GEQ %MAX_RETRY% goto :MAX_RETRY_REACHED
     timeout /t 2 /nobreak >nul
 )
 goto :MAX_RETRY_REACHED
 
-:NO_CODEX
-echo [ERROR] codex command not found. Install Codex CLI and add to PATH.
-echo          https://github.com/openai/codex
+:NO_AGENT
+echo [ERROR] No CLI available for the current agent harness.
+echo         Install the active harness CLI [mcode, codex, claude, dsh] or set AGENT_BIN.
+echo         See lib\agent_cli.ps1 for the selection rules.
 set "FINAL_RC=2"
+goto :DONE
+
+:NO_AGENT_HELPER
+echo [ERROR] Missing helper: %AGENT_CLI%
+echo         Reinstall the scripts with new_project.bat or update_scripts.bat.
+set "FINAL_RC=3"
 goto :DONE
 
 :NO_BUILDBAT

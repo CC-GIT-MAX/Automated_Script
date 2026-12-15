@@ -14,6 +14,18 @@
 
 没有 MCP 时 agent 会退回直接跑 `.scripts\*.bat`，功能不缺，只是结果要自己解析退出码。
 
+## 1b. 脚本仓定位（AI 检索脚本库用）
+
+| 项 | 内容 |
+|---|---|
+| 环境变量 | `SCRIPT_REPO_ROOT` —— 指向脚本仓根目录（该目录下有 `script_manifest.json` 与 `SCRIPT_LIBRARY.md`） |
+| 本机默认值 | `D:\working_file\WorkSpace\scripts\Automated_Script_Summary` |
+| 检索命令 | `manifest_tools.ps1 -Action Catalog \| ListProfiles \| Resolve -RepoRoot <脚本仓根>` |
+| 移植方式 | 新项目：`new_project.bat --profile <name[,name...]>`；已有项目：`.scripts\update.bat --apply` |
+
+> 换机器时只改 `SCRIPT_REPO_ROOT`（或用默认路径），skill 与项目脚本都不用动。
+> 脚本仓没在本机时，先 clone，或让用户指出路径。
+
 ## 2. 项目侧脚本栈 —— 必需
 
 skill 路由表里的每条命令都指向项目里的 `.scripts\`。这些文件由
@@ -21,8 +33,8 @@ skill 路由表里的每条命令都指向项目里的 `.scripts\`。这些文�
 
 | 项 | 内容 |
 |---|---|
-| 项目本地必填文件 | `.scripts\build.bat`、`.scripts\fix_build.bat`、`.scripts\flash.bat`、`.scripts\rtt_viewer.bat`、`.scripts\rtt_logger.bat`、`.scripts\daily_report.bat`、`.scripts\weekly_report.bat`、`.scripts\monthly_report.bat`、`.scripts\auto_build_watcher.ps1`、`.scripts\generate_agents.bat`、`.scripts\update.bat`、`.scripts\project.env.bat`，以及 `.scripts\lib\` 下的 `common.bat` / `iar_log_check.ps1` / `jlink_result.ps1` / `jlink_run.ps1` / `rtt_logger.ps1` / `prune_logs.ps1` |
-| 模板仓库侧（不在项目里） | `02_Template_Management\new_project_bat\new_project.bat`、`02_Template_Management\update_scripts_bat\update_scripts.bat` |
+| 项目本地必填文件 | 按 `--profile` 部署：`iar-jlink` = `.scripts\build.bat` / `flash.bat` / `rtt_logger.bat` / `auto_build_watcher.ps1` / `generate_agents.bat` / `update.bat`，以及 `.scripts\lib\` 下的 `common.bat` / `agent_cli.ps1` / `iar_log_check.ps1` / `jlink_result.ps1` / `jlink_run.ps1` / `rtt_logger.ps1` / `rtt_conf_check.ps1` / `prune_logs.ps1`；另加 `.scripts\project.env.bat` 与 `.scripts\scripts.manifest`。**不传 `--profile` 时一个脚本都不部署**；报告套件需 `--profile reports`，`lib\jlink_device.ps1` 需 `jlink-diag` |
+| 模板仓库侧（不在项目里） | `02_Template_Management\new_project_bat\new_project.bat`、`02_Template_Management\update_scripts_bat\update_scripts.bat`、`02_Template_Management\script_manifest_tools\manifest_tools.ps1` |
 
 ### `project.env.bat` 必需且必须改的键
 
