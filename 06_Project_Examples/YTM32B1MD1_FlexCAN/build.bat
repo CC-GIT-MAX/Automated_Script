@@ -24,15 +24,38 @@ call "%~dp0lib\common.bat"
 if errorlevel 1 exit /b 99
 
 set "RC=0"
+set "DO_FLASH_AFTER=0"
 
 set "MODE=%~1"
 if "%MODE%"=="" set "MODE=build"
 
-if /i "%MODE%"=="flash" goto :SUB_FLASH
 REM iarbuild has no "-rebuild" command. Its "-build" already rebuilds and
 REM relinks every file, so map the friendly alias onto it.
+REM IAR_MODE is set BEFORE the flash branch: the flash chain falls into
+REM :SUB_BUILD, and an unset IAR_MODE makes iarbuild run as
+REM "iarbuild <project> - FLASH" (error: Unknown command "-").
 set "IAR_MODE=%MODE%"
 if /i "%MODE%"=="rebuild" set "IAR_MODE=build"
+
+if /i "%MODE%"=="flash" goto :SUB_FLASH
+goto :SUB_BUILD
+
+REM ---- Build + Flash chain ----
+REM This used to be "call :SUB_BUILD". That is gone on purpose: the build
+REM step ends at :DONE, whose "endlocal" would tear down the environment
+REM (and with it %RC%) before the flash step could read it. The chain now
+REM falls through with a flag instead of calling a subroutine.
+:SUB_FLASH
+echo ============================================================
+echo  Build + Flash chain
+echo  Project : %PROJECT_NAME% (%MCU_FAMILY% / %BOARD_NAME%)
+echo ============================================================
+set "DO_FLASH_AFTER=1"
+REM "flash" is this script's own mode name, not an iarbuild command. The build
+REM step of the chain has to compile with -build, otherwise iarbuild is
+REM invoked as "iarbuild <project> -flash FLASH" and exits with code 31
+REM ("Unknown command").
+set "IAR_MODE=build"
 goto :SUB_BUILD
 
 :SUB_BUILD
@@ -77,7 +100,7 @@ if "%IAR_WARN_BASELINE%"=="" set "IAR_WARN_BASELINE=0"
 if "%IAR_ERROR_BASELINE%"=="" set "IAR_ERROR_BASELINE=0"
 
 REM ASCII-safe timestamp via PowerShell
-for /f "delims=" %%T in ('powershell -NoProfile -Command "(Get-Date).ToString(\"yyyyMMdd_HHmmss\")"') do set "TS=%%T"
+for /f "delims=" %%T in ('powershell -NoProfile -Command "(Get-Date).ToString(\""yyyyMMdd_HHmmss\"")"') do set "TS=%%T"
 set "LOG_FILE=%PROJECT_ROOT%\%LOG_DIR%\%MODE%_%TS%.log"
 
 echo ============================================================
@@ -97,66 +120,92 @@ goto :GATE_CHECK
 
 REM ---- Gate: the build must not add warnings and must have no errors ----
 :GATE_CHECK
-if "%MODE%"=="clean" goto :BUILD_OK
+if "%MODE%"=="clean" goto :CLEAN_OK
 set "LOG_CHECK=%~dp0lib\iar_log_check.ps1"
 if not exist "%LOG_CHECK%" goto :GATE_NO_HELPER
 powershell -NoProfile -ExecutionPolicy Bypass -File "%LOG_CHECK%" -LogFile "%LOG_FILE%" -WarnBaseline "%IAR_WARN_BASELINE%" -ErrorBaseline "%IAR_ERROR_BASELINE%"
 set "GATE_RC=%ERRORLEVEL%"
 if "%GATE_RC%"=="1" goto :GATE_FAILED
-if "%GATE_RC%"=="2" goto :GATE_UNKNOWN
+if "%GATE_RC%"=="2" goto :GATE_CANNOT_VERIFY
+if "%GATE_RC%"=="3" goto :GATE_NOT_APPLICABLE
 goto :BUILD_OK
 
-:GATE_UNKNOWN
-echo [WARN] The IAR log has no warning/error totals -- nothing to judge.
-goto :BUILD_OK
+REM Nothing was recompiled -- IAR reported the project as already up to date,
+REM so the log carries no warning/error totals. The build really did succeed,
+REM but the gate was NOT evaluated. Say exactly that instead of claiming the
+REM gate passed.
+:GATE_NOT_APPLICABLE
+echo [OK]  Build succeeded. ^(nothing recompiled -- quality gate not evaluated^)
+goto :POST_BUILD
 
+REM The build did work but the log has no totals, so the gate cannot be
+REM verified. An unverifiable gate is NOT a passing gate: fail loudly.
+:GATE_CANNOT_VERIFY
+echo [FAIL] Build finished, but the warning/error gate could not be verified.
+echo        The IAR log has no warning/error totals and the build was not a no-op.
+echo        See log: %LOG_FILE%
+set "RC=5"
+goto :POST_BUILD
+
+REM The gate helper is missing, so no gate can run at all. Same reasoning as
+REM GATE_CANNOT_VERIFY: an unverifiable gate is not a passing gate.
 :GATE_NO_HELPER
-echo [WARN] Missing helper: %LOG_CHECK% -- skipping the warning/error gate.
-goto :BUILD_OK
+echo [FAIL] Missing helper: %LOG_CHECK% -- the warning/error gate could not run.
+echo        Restore it with update_scripts.bat --apply, or copy it from the template.
+set "RC=5"
+goto :POST_BUILD
+
+REM clean does not compile anything, so there is no gate to evaluate.
+:CLEAN_OK
+echo [OK]  Clean done. ^(no compilation -- quality gate not evaluated^)
+goto :POST_BUILD
 
 :BUILD_OK
 echo [OK]  Build succeeded.
-goto :PRUNE_LOGS
+goto :POST_BUILD
 
 :GATE_FAILED
 echo [FAIL] Build finished, but the warning/error gate rejected it.
 echo        Fix the new warnings/errors and build again.
 echo        See log: %LOG_FILE%
 set "RC=5"
-goto :PRUNE_LOGS
+goto :POST_BUILD
 
 :BUILD_FAILED
 echo [FAIL] Build failed with code %RC%.
 echo        See log: %LOG_FILE%
+goto :POST_BUILD
+
+REM ---- Every build outcome lands here ----
+:POST_BUILD
+if "%DO_FLASH_AFTER%"=="1" goto :DO_FLASH
 goto :PRUNE_LOGS
 
-:SUB_FLASH
-echo ============================================================
-echo  Build + Flash chain
-echo  Project : %PROJECT_NAME% (%MCU_FAMILY% / %BOARD_NAME%)
-echo ============================================================
-call :SUB_BUILD
-if not %RC% EQU 0 (
-    echo [FAIL] Build failed with %RC%, skipping flash.
-    goto :DONE
-)
+:DO_FLASH
+if "%RC%"=="0" goto :FLASH_NOW
+echo [FAIL] Build failed with %RC%, skipping flash.
+goto :PRUNE_LOGS
+
+:FLASH_NOW
 echo.
 echo ==== Build passed, proceeding to flash ====
 echo.
-if not exist "%~dp0flash.bat" (
-    echo [ERROR] flash.bat not found alongside build.bat.
-    echo         Install it with new_project.bat or update_scripts.bat.
-    set "RC=4"
-    goto :DONE
-)
+if exist "%~dp0flash.bat" goto :FLASH_RUN
+echo [ERROR] flash.bat not found alongside build.bat.
+echo         Install it with new_project.bat or update_scripts.bat.
+set "RC=4"
+goto :PRUNE_LOGS
+
+:FLASH_RUN
 call "%~dp0flash.bat"
 set "RC=%ERRORLEVEL%"
-if %RC% NEQ 0 (
-    echo [FAIL] Flash step failed with code %RC%.
-) else (
-    echo [OK] Build + Flash succeeded.
-)
-goto :DONE
+if "%RC%"=="0" goto :FLASH_OK
+echo [FAIL] Flash step failed with code %RC%.
+goto :PRUNE_LOGS
+
+:FLASH_OK
+echo [OK] Build + Flash succeeded.
+goto :PRUNE_LOGS
 
 :NINJA_LOCKED
 echo [ERROR] A leftover ninja.exe is holding the IAR build log:

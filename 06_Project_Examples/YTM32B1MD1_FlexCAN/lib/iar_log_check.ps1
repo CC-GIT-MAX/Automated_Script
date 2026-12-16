@@ -20,7 +20,10 @@
 #  Exit code:
 #    0 = gate passed
 #    1 = gate failed (new warnings, or errors)
-#    2 = the log has no IAR totals (cannot judge)
+#    2 = the log has no IAR totals AND the build was not a no-op
+#        -> cannot judge; the caller must NOT report this as "passed"
+#    3 = the build compiled nothing (IAR: "Build is up to date")
+#        -> the gate does not apply; there is no new warning to judge
 # ============================================================
 
 param(
@@ -46,10 +49,27 @@ function Get-Total([string]$what) {
     return $value
 }
 
+# An incremental build with nothing to do prints no warning/error totals,
+# because no file was compiled. That is not a broken log -- it is a build
+# that cannot produce a NEW warning. The caller must report it as
+# "not evaluated", never as "passed".
+function Test-NoOpBuild {
+    foreach ($l in $lines) {
+        if ($l -match '(?i)Build is up to date' -or $l -match '(?i)Nothing to do') { return $true }
+    }
+    return $false
+}
+
 $warnings = Get-Total 'warnings'
 $errors   = Get-Total 'errors'
 
 if ($warnings -lt 0 -or $errors -lt 0) {
+    if (Test-NoOpBuild) {
+        Write-Output "[OK] Nothing was recompiled -- the warning/error gate does not apply."
+        Write-Output "     IAR reported the project as already up to date; the tree is unchanged."
+        Write-Output "     Run a full build (build.bat build) to evaluate the gate."
+        exit 3
+    }
     Write-Output "[FAIL] No IAR totals in the log -- cannot judge warnings/errors."
     Write-Output "       Expected lines 'Total number of warnings: N' and 'Total number of errors: N'."
     Write-Output "       Log: $LogFile"

@@ -77,6 +77,17 @@ function Find-AgentCli([string]$Harness) {
         if (Test-Path -LiteralPath $env:AGENT_BIN) { return $env:AGENT_BIN }
         return ''
     }
+    # The official MiniMax Code Windows installer places its launchers under
+    # %USERPROFILE%\.minimax-code (and adds that folder to the user PATH).
+    # Check it explicitly so a shell that inherited an older PATH still works.
+    if ($Harness -eq 'minimax' -and $env:USERPROFILE) {
+        foreach ($p in @(
+                (Join-Path $env:USERPROFILE '.minimax-code\mcode.cmd'),
+                (Join-Path $env:USERPROFILE '.minimax-code\mcode.ps1'),
+                (Join-Path $env:USERPROFILE '.minimax-code\mcode'))) {
+            if (Test-Path -LiteralPath $p) { return $p }
+        }
+    }
     switch ($Harness) {
         'minimax'  { $names = @('mcode', 'minimax') }
         'codex'    { $names = @('codex') }
