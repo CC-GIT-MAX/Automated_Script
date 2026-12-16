@@ -2,6 +2,51 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-16 -- 脚本栈四个真缺陷：空清单、干跑落盘、清单格式漂移、watcher 永不编译
+
+**What changed**:
+
+- **`new_project.bat` 不选 profile 时不再写空清单**：
+  `manifest_tools.ps1` 的 Deploy 分支在 `-Profiles` 为空时打印提示与 profile 列表后直接 `exit 0`，
+  不再写出一份 `profiles`/`scripts` 都是空数组的 `scripts.manifest`。
+  空清单会让 `update_scripts.bat` 进入 Manifest mode 并按 0 个脚本同步，还永远不再回退 legacy 清单。
+  `new_project.bat` 的收尾提示也改成按清单是否存在条件打印（无清单时提示用 `--profile` 部署）。
+- **`update.bat` 不带 `--apply` 也不再改文件**：
+  `manifest_tools.ps1` 的 Sync 用 `if (-not ($answer -match '^(?i)y$'))` 取代
+  `if ($answer -notmatch '^(?i)y$')`。`Read-Host` 在没有交互 stdin 时返回 `$null`，
+  而 `$null -notmatch '...'` 返回的是**空值**（falsy），原来的 Aborted 分支根本进不去，
+  干跑会直接备份并覆盖脚本 —— 违反了 `update_scripts.bat` 的 "Dry-run by default" 约定。
+- **`update_scripts.bat`：清单存在但 `scripts` 为空时回退 legacy 清单**：
+  先读出清单的 `scripts` 元素个数，为 0 就打 `[WARN]` 并落到 legacy 分支，
+  不再按空清单同步 0 个脚本。
+- **`.scripts\scripts.manifest` 不再被整文件重排**：
+  清单是**入库的共享文件**，但 Deploy 走 pwsh、Sync 走 powershell.exe，
+  两者的 `ConvertTo-Json` 缩进与换行都不一样（2 空格 LF vs 4 空格对齐 CRLF），
+  于是每次 `--apply` 同步都留下一个"内容没变、整文件变"���假 diff。
+  改成由 `Write-ProjectManifest` 写固定版式（2 空格缩进、LF、UTF-8 无 BOM、末尾换行），
+  Deploy 与 Sync 共用，同一份内容在两个 PowerShell 版本下逐字节相同。
+- **`auto_build_watcher.ps1` 真正监听 `Sources/`**：
+  `$watchedDirs` 增加 `Sources`（只增项，原有 5 项保留）；p2532-hd 的源码在 `Sources/`，
+  原来的 `app`/`board`/`platform`/`middleware`/`rtos` 一个都不存在，watcher 会静默跳过全部目录。
+- **修掉 watcher 的 debounce 作用域 bug（原来 watcher 永远不编译）**：
+  `Register-ObjectEvent -Action` 的动作体在自己的作用域里运行，`$script:lastBuild` 在那里读出来是 `$null`，
+  `$now - $null` 抛"找不到 op_Subtraction 的重载"把事件动作掐断，`build.bat` 一次都不会被调用，
+  而且异常被事件作业吞掉、控制台连报错都没有。debounce 状态改用 hashtable
+  （`$watchState`），动作体按非限定名取到、改的是同一个对象，状态能跨事件保留。
+
+**验证**：
+
+- 全新工程不传 `--profile`：`.scripts` 下只有 `agents.imports.txt` 与 `project.env.bat`，不再生成清单；
+  带 `--profile iar-jlink,update`：清单 `profiles` = 2 项、`scripts` = 10 项 id，JSON 结构不变。
+- 临时工程里跑 `update.bat`：不带 `--apply` 时打印 `Aborted.` 且**没有 backup 目录**、
+  脚本与清单 SHA256 均未变；带 `--apply`、交互输入 `y` 两条路径都正常同步。
+- 同一份清单分别用 pwsh 7 与 powershell.exe 5.1 写出 → sha 相同；
+  新序列化器的输出与 `GD32A511_MCAL_Verify` 已入库的那份逐字节相同（该工程以后同步不会再 churn）；
+  `p2532-hd` 的清单一次性归一化后连续同步 sha 不变。
+- watcher 在 `p2532-hd` 实跑：输出 `Watch : app, board, platform, middleware, rtos, Sources`；
+  用同步过去的同一份文件在隔离沙箱实测，`build.bat` 恰被调用 2 次
+  （首次触发、3 秒后再触发，中间那次被 debounce 掉）——修复前是 0 次。
+
 ## 2026-12-16 -- J-Link 调用链支持"按序列号选探针"（`JLINK_SERIAL`）
 
 **What changed**:

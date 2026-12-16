@@ -66,6 +66,61 @@ function Get-ProjectRelativePath([string]$Target) {
     return $t
 }
 
+function ConvertTo-JsonStringLiteral([string]$Value) {
+    # JSON string literal with the escapes the spec requires. Written by hand
+    # instead of ConvertTo-Json because that cmdlet formats differently in
+    # Windows PowerShell 5.1 (4-space, aligned) and PowerShell 7 (2-space).
+    # The manifest is a tracked shared file, so a formatter change would show
+    # up as a whole-file diff in every project.
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($ch in $Value.ToCharArray()) {
+        $code = [int][char]$ch
+        if ($ch -eq '"') { [void]$sb.Append('\"') }
+        elseif ($ch -eq '\') { [void]$sb.Append('\\') }
+        elseif ($code -lt 0x20) {
+            if ($code -eq 8) { [void]$sb.Append('\b') }
+            elseif ($code -eq 12) { [void]$sb.Append('\f') }
+            elseif ($code -eq 10) { [void]$sb.Append('\n') }
+            elseif ($code -eq 13) { [void]$sb.Append('\r') }
+            elseif ($code -eq 9) { [void]$sb.Append('\t') }
+            else { [void]$sb.AppendFormat('\u{0:x4}', $code) }
+        }
+        else { [void]$sb.Append($ch) }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function Format-JsonStringArray([string[]]$Values) {
+    if ($null -eq $Values -or $Values.Count -eq 0) { return '[]' }
+    $items = @()
+    foreach ($v in $Values) { $items += ('    ' + (ConvertTo-JsonStringLiteral $v)) }
+    return ("[`n" + ($items -join ",`n") + "`n  ]")
+}
+
+function Write-ProjectManifest(
+    [string]$Path,
+    [string[]]$Profiles,
+    [string[]]$Scripts,
+    [string]$GeneratedBy = 'new_project.bat',
+    [int]$SchemaVersion = 1
+) {
+    # One fixed layout for every writer. The manifest travels with the
+    # repository, so its bytes must not depend on which PowerShell host wrote
+    # it: LF line endings, trailing newline, UTF-8 without BOM.
+    $lines = @(
+        '{',
+        ('  "schemaVersion": {0},' -f $SchemaVersion),
+        ('  "generatedBy": {0},' -f (ConvertTo-JsonStringLiteral $GeneratedBy)),
+        ('  "profiles": {0},' -f (Format-JsonStringArray $Profiles)),
+        ('  "scripts": {0}' -f (Format-JsonStringArray $Scripts)),
+        '}'
+    )
+    $text = ($lines -join "`n") + "`n"
+    Write-Utf8NoBom $Path $text
+}
+
 $RepoRoot = $RepoRoot.TrimEnd('\', '/')
 if (-not (Test-Path -LiteralPath $RepoRoot -PathType Container)) {
     Write-Output ("[ERROR] Repo root not found: " + $RepoRoot)
@@ -237,6 +292,13 @@ try {
             if ($profileList.Count -eq 0) {
                 Write-Output "[INFO] No --profile selected: no scripts are deployed."
                 Write-ProfileList
+                # No manifest is written in this case. An EMPTY manifest would
+                # put update_scripts.bat into manifest mode with an empty script
+                # list: it would sync nothing and never fall back to the legacy
+                # list again, so a project bootstrapped without --profile would
+                # silently lose its script stack.
+                Write-Output "[INFO] No .scripts\scripts.manifest written (no profile selected)."
+                exit 0
             }
             $resolved = New-Object System.Collections.Generic.List[string]
             foreach ($pn in $profileList) {
@@ -263,20 +325,9 @@ try {
                 Copy-Item -LiteralPath $src -Destination $dst -Force
                 Write-Output ("[OK] {0} -> {1}" -f $id, $entry.Target)
             }
-            if ($profileList.Count -gt 0) {
-                Write-Output ("[OK] Deployed {0} script(s) from profile(s): {1}" -f $resolved.Count, ($profileList -join ', '))
-            } else {
-                Write-Output "[OK] Deployed 0 scripts (no profile selected)."
-            }
-            $projectManifest = [ordered]@{
-                schemaVersion = 1
-                generatedBy   = 'new_project.bat'
-                profiles      = @($profileList)
-                scripts       = @($resolved)
-            }
+            Write-Output ("[OK] Deployed {0} script(s) from profile(s): {1}" -f $resolved.Count, ($profileList -join ', '))
             $manifestOut = Join-Path $scriptsDir 'scripts.manifest'
-            $json = ($projectManifest | ConvertTo-Json -Depth 5) + "`n"
-            Write-Utf8NoBom $manifestOut $json
+            Write-ProjectManifest -Path $manifestOut -Profiles $profileList -Scripts @($resolved) -GeneratedBy 'new_project.bat'
             Write-Output ("[OK] Wrote project manifest: " + $manifestOut)
             exit 0
         }
@@ -337,7 +388,11 @@ try {
             $doApply = [bool]$Apply
             if (-not $doApply) {
                 $answer = Read-Host "Apply these changes? (y/N)"
-                if ($answer -notmatch '^(?i)y$') {
+                # A $null answer (no interactive stdin) makes -notmatch return
+                # $null, which is falsy: the abort branch would be skipped and
+                # the dry run would write files anyway. Test the match result
+                # instead of the negated comparison, so "no answer" aborts.
+                if (-not ($answer -match '^(?i)y$')) {
                     Write-Output "Aborted."
                     exit 0
                 }
@@ -374,13 +429,7 @@ try {
                 }
                 $profilesOut = @()
                 if ($projectManifest.PSObject.Properties['profiles']) { $profilesOut = @($projectManifest.profiles) }
-                $newManifest = [ordered]@{
-                    schemaVersion = 1
-                    generatedBy   = 'update_scripts.bat'
-                    profiles      = @($profilesOut)
-                    scripts       = @($resolved)
-                }
-                Write-Utf8NoBom $projectManifestPath (($newManifest | ConvertTo-Json -Depth 5) + "`n")
+                Write-ProjectManifest -Path $projectManifestPath -Profiles $profilesOut -Scripts @($resolved) -GeneratedBy 'update_scripts.bat'
                 Write-Output "[DONE] Scripts updated. Your project.env.bat was preserved."
             }
             exit 0

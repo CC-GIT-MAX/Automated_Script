@@ -984,3 +984,122 @@ set "COMPARE_SCRIPT=%TEMPLATE_DIR%\..\..\03_Helper_Libraries\compare_hash_ps1\co
   本仓库真实 bug（2026-12-15 session）：`new_project.bat` 的 `.gitignore` 段
   最初在延迟展开开启状态下写白名单，`!` 全被吃掉、规则静默失效。
 
+## 37. 事件动作里 `$script:` 读不到外层变量 —— watcher 监听到了也永远不编译
+
+- **Symptom**: `auto_build_watcher.ps1` 启动了、目录也监听到了，但保存 `.c`/`.h`
+  之后**什么都不发生**：没有 "Detected change"，没有编译，脚本输出里连一行报错都没有。
+  `build.bat` 一次都没被调用过。
+- **Root cause**: `Register-ObjectEvent -InputObject $w -EventName "Changed" -Action $action`
+  的动作脚本块**在自己的作用域里执行**。动作体里写 `$script:lastBuild`，
+  在那里读出来是 `$null`（不是外层那个变量），于是
+  `$now - $script:lastBuild` 抛
+  "找不到“op_Subtraction”的参数计数为“2”的重载"（英文版 "no op_Subtraction overload taking 2 arguments"），
+  动作在调用 `build.bat` **之前**就被掐断。事件作业会把动作里的异常吞掉，
+  所以控制台**完全看不到任何错误** —— 这就是"静默"的来源。
+  同一个作用域问题还让 `$script:debounceSeconds` 变成 `$null`，
+  于是 debounce 判定 `$elapsed -lt $null` 恒为假，等于没有 debounce。
+  注意：**非限定名**的变量（`$buildScript`）能正常取到外层的值，
+  只有 `$script:` 这个显式作用域前缀取不到。
+- **Prevention**: 跨作用域要共享、并且要能被写回的状态，放进**一个对象**里
+  （hashtable / PSCustomObject）：动作体用非限定名拿到这个变量，再改它的属性 ——
+  对象是同一个引用，赋值对下一次事件可见。
+  不要指望 `$script:` 在事件动作里指回定义它的那个脚本作用域。
+- **Safe pattern**:
+
+  ```powershell
+  # 外层：状态装进 hashtable
+  $watchState = @{ lastBuild = Get-Date 0; debounceSeconds = 3 }
+
+  # 动作体：非限定名取对象，改它的属性
+  $action = {
+      $now = Get-Date
+      $elapsed = ($now - $watchState.lastBuild).TotalSeconds
+      if ($elapsed -lt $watchState.debounceSeconds) { return }
+      $watchState.lastBuild = $now
+      & cmd /c "`"$buildScript`" build" | Out-Null
+  }
+  ```
+
+- **验证**: 沙箱里放一份会写 marker 文件的桩 `build.bat`，跑 watcher 后改一个
+  `Sources\probe.c`，看 marker 有没有出现；连改两次看是不是只触发一次（debounce 生效）。
+  本仓库真实 bug（2026-12-16 session）：`auto_build_watcher.ps1` 的 debounce 段
+  用的就是 `$script:lastBuild`，watcher 从来没有编译过任何东西。
+
+## 38. `$null -notmatch 'x'` 返回空值 —— 干跑的"中止"分支永远进不去
+
+- **Symptom**: 脚本明明白白写了"干跑默认不落盘"，实际跑下来**照样备份并覆盖文件**。
+  `update_scripts.bat` 文件头写着 "Dry-run by default; --apply to actually copy"，
+  可是不带 `--apply` 跑一次，输出里直接出现
+  "Backed up changed scripts to ..." 和一堆 "[OK] ... (updated)"。
+- **Root cause**: PowerShell 的比较运算在 **LHS 为 `$null`** 时返回的不是布尔值，
+  而是 `$null` 本身。`$null` 在 `if` 里是 falsy，于是
+
+  ```powershell
+  $answer = Read-Host "Apply these changes? (y/N)"      # 没有交互 stdin 时返回 $null
+  if ($answer -notmatch '^(?i)y$') { "Aborted."; exit 0 }  # $null -notmatch -> $null -> falsy
+  $doApply = $true
+  ```
+
+  `if` 判的是**否定比较的结果**，而否定比较结果为 falsy，
+  Aborted 分支被跳过 —— 脚本把"读不到输入"当成了"用户同意"。
+  实测（stdin 为空）：
+  `powershell -NoProfile -Command "$a=Read-Host 'p'; Write-Host ('notmatch=' + ($a -notmatch '^(?i)y$'))"`
+  输出 `notmatch=`（空）。
+- **Prevention**: **不要拿否定比较的结果直接做分支条件**，改成对匹配结果取反：
+  `if (-not ($answer -match '^(?i)y$'))`。`$null -match '...'` 同样是 `$null`，
+  而 `-not $null` 是明确的真值，空输入就会正确走进 Aborted。
+  凡是 `$x -notmatch ...` / `$x -notlike ...` 直接写在 `if` 里，都要检查 LHS 会不会是 `$null`。
+- **Safe pattern**:
+
+  ```powershell
+  $answer = Read-Host "Apply these changes? (y/N)"
+  if (-not ($answer -match '^(?i)y$')) {
+      Write-Output "Aborted."
+      exit 0
+  }
+  ```
+
+- **验证**: 在一个脚本与模板不一致的工程里不带 `--apply` 跑一次同步：应输出 `Aborted.`，
+  且 `.scripts` 下**不产生 backup 目录**、脚本与清单的 SHA256 都不变。
+  本仓库真实 bug（2026-12-16 session）：`manifest_tools.ps1` 的 Sync 分支。
+  legacy 分支用 `set /p` + `if /i not "!CONFIRM!"=="y"`，空值会正确中止，只有 manifest 这条路径有这个问题。
+
+## 39. `ConvertTo-Json` 的缩进与换行随 PowerShell 版本变 —— 入库文件被整文件重排
+
+- **Symptom**: `.scripts\scripts.manifest` 是**入库的共享文件**（每个工程都要带，
+  `update.bat` 靠它决定同步哪些脚本），可每次 `update.bat --apply` 之后
+  `git status` 里它都是脏的，`git diff` 显示整个文件几十行全变了 ——
+  但 `profiles` / `scripts` 的内容一个字都没变。
+- **Root cause**: 写这个文件的两条路径跑在**不同的 PowerShell 版本**上：
+  `new_project.bat` 用 `powershell.exe`（5.1）或 `pwsh`（7）调 Deploy，
+  `update_scripts.bat` 用 `powershell.exe`（5.1）调 Sync。
+  而 `ConvertTo-Json` 的输出格式跟版本走：5.1 输出 4 空格缩进 + 对齐冒号 + CRLF，
+  7 输出 2 空格缩进 + LF。同一份内容、两个写手、字节不同，
+  git 看到的就是"整文件重排"。
+  实测同一段 `[ordered]` 字典：
+  - powershell.exe 5.1：`    "schemaVersion":  1,`（4 空格缩进，冒号后两个空格，CRLF）
+  - pwsh 7：`  "schemaVersion": 1,`（2 空格缩进，冒号后一个空格，LF）
+- **Prevention**: **入库文件不能用宿主相关的序列化器写**。
+  要么自己写一个固定版式的序列化（推荐），要么至少保证所有写手都是同一个版本。
+  换行符也要写死，不要用 `[Environment]::NewLine` —— 那等于把平台差异写进版本库。
+- **Safe pattern**:
+
+  ```powershell
+  function Write-ProjectManifest([string]$Path, [string[]]$Profiles, [string[]]$Scripts) {
+      # 固定版式：2 空格缩进、LF、UTF-8 无 BOM、末尾换行 —— 与宿主版本无关
+      $lines = @(
+          '{',
+          '  "schemaVersion": 1,',
+          ('  "profiles": {0},' -f (Format-JsonStringArray $Profiles)),
+          ('  "scripts": {0}'   -f (Format-JsonStringArray $Scripts)),
+          '}'
+      )
+      Write-Utf8NoBom $Path (($lines -join "`n") + "`n")
+  }
+  ```
+
+- **验证**: 同一份清单分别用 `powershell.exe` 和 `pwsh` 写盘，比 SHA256 必须相同；
+  再拿输出和**已入库**的那份比（`git show HEAD:.scripts/scripts.manifest` 导出原始字节，
+  **别用 `git show | Out-String`** —— PowerShell 的管道会把 LF 重新拼成 CRLF，测出来是假的）。
+  本仓库真实 bug（2026-12-16 session）：`manifest_tools.ps1` 的 Deploy 与 Sync 两处写盘点。
+

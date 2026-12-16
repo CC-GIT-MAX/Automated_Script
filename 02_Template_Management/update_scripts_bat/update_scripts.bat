@@ -90,7 +90,25 @@ REM ---- Manifest mode ----------------------------------------------------
 REM   Projects created with new_project.bat --profile carry a
 REM   .scripts\scripts.manifest. Sync only the scripts listed there (plus
 REM   their manifest requirements) instead of the legacy hardcoded list.
+REM   An EMPTY manifest (no profile was ever selected) must NOT enter
+REM   manifest mode: syncing an empty list installs nothing and still
+REM   reports success, and the legacy list would never be used again.
+REM   Such a manifest is treated as absent, so the legacy list below is used.
+set "MANIFEST_MODE=0"
+set "MANIFEST_SCRIPT_COUNT="
 if exist "%SCRIPTS_DIR%\scripts.manifest" (
+    set "MANIFEST_COUNT_TMP=%TEMP%\agent_update_manifest_%RANDOM%.txt"
+    powershell -NoProfile -Command "try { $m = ConvertFrom-Json -InputObject (Get-Content -LiteralPath '%SCRIPTS_DIR%\scripts.manifest' -Raw); @($m.scripts).Count } catch { 0 }" > "!MANIFEST_COUNT_TMP!" 2>&1
+    set /p MANIFEST_SCRIPT_COUNT=<"!MANIFEST_COUNT_TMP!"
+    del "!MANIFEST_COUNT_TMP!" > nul 2>&1
+    if "!MANIFEST_SCRIPT_COUNT!"=="0" (
+        echo [WARN] .scripts\scripts.manifest lists no scripts - empty or unreadable - ignoring it and using the legacy script list.
+        echo        Re-run new_project.bat --profile profile-name to select the scripts this project needs.
+    ) else (
+        set "MANIFEST_MODE=1"
+    )
+)
+if "!MANIFEST_MODE!"=="1" (
     set "MANIFEST_TOOL=%TEMPLATE_DIR%\..\script_manifest_tools\manifest_tools.ps1"
     if not exist "!MANIFEST_TOOL!" (
         echo [ERROR] Missing manifest helper: !MANIFEST_TOOL!

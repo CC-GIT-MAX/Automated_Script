@@ -266,8 +266,9 @@ echo.
 echo [DONE] Bootstrap completed.
 echo Next steps:
 echo   1. Edit .scripts\project.env.bat if the deployed scripts need it.
-echo   2. Review .scripts\scripts.manifest for deployed profiles and scripts.
-echo   3. Run the deployed scripts (for example .scripts\build.bat build).
+if exist "%SCRIPTS_DIR%\scripts.manifest" echo   2. Review .scripts\scripts.manifest for deployed profiles and scripts.
+if exist "%SCRIPTS_DIR%\scripts.manifest" echo   3. Run the deployed scripts (for example .scripts\build.bat build).
+if not exist "%SCRIPTS_DIR%\scripts.manifest" echo   2. Deploy the scripts later: new_project.bat --profile profile-name
 echo   4. See 05_Documentation\operation_guides\README.md in the repository.
 goto :DONE
 

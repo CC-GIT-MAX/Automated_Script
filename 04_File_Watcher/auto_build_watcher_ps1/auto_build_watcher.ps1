@@ -2,7 +2,7 @@
 #  File watcher: auto-build on .c/.h save
 #
 #  When any .c or .h file in app/, board/, platform/,
-#  middleware/ is modified, run .scripts\build.bat.
+#  middleware/, rtos/, Sources/ is modified, run .scripts\build.bat.
 #  If build fails, ask user whether to invoke the agent to fix.
 #
 #  Run in a separate PowerShell window, keep it open.
@@ -14,11 +14,17 @@ $buildScript = Join-Path $projectRoot ".scripts\build.bat"
 $fixScript   = Join-Path $projectRoot ".scripts\fix_build.bat"
 
 # Watched paths (relative to project root)
-$watchedDirs = @("app", "board", "platform", "middleware", "rtos")
+$watchedDirs = @("app", "board", "platform", "middleware", "rtos", "Sources")
 
-# Debounce: skip rebuilds within 3 seconds of the last one
-$debounceSeconds = 3
-$lastBuild = Get-Date 0
+# Debounce: skip rebuilds within 3 seconds of the last one.
+# The state lives in a hashtable on purpose. A Register-ObjectEvent -Action
+# scriptblock runs in its own scope, where "$script:lastBuild" does NOT read
+# the variable defined here -- it reads as $null there -- so "$now - $null"
+# threw "no op_Subtraction overload taking 2 arguments" and killed the event
+# action before the build was ever started. Unqualified lookup finds this
+# hashtable, and assigning to one of its properties is visible to the next
+# event because it is the same object.
+$watchState = @{ lastBuild = Get-Date 0; debounceSeconds = 3 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host "  Auto-build watcher started" -ForegroundColor Cyan
@@ -45,11 +51,10 @@ foreach ($dir in $watchedDirs) {
         if ($ext -notin @(".c", ".h", ".cpp", ".hpp", ".s", ".S")) { return }
 
         # Debounce
-        $script:lastBuild = $script:lastBuild
         $now = Get-Date
-        $elapsed = ($now - $script:lastBuild).TotalSeconds
-        if ($elapsed -lt $script:debounceSeconds) { return }
-        $script:lastBuild = $now
+        $elapsed = ($now - $watchState.lastBuild).TotalSeconds
+        if ($elapsed -lt $watchState.debounceSeconds) { return }
+        $watchState.lastBuild = $now
 
         Write-Host ""
         Write-Host "[$now] Detected change: $path" -ForegroundColor Yellow
