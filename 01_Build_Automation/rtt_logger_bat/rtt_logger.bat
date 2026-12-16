@@ -88,6 +88,12 @@ if "%JLINK_SPEED%"=="" set "JLINK_SPEED=4000"
 if "%RTT_CHANNEL%"=="" set "RTT_CHANNEL=0"
 if "%RTT_LOG_DURATION%"=="" set "RTT_LOG_DURATION=15"
 if "%RTT_LOG_DIR%"=="" set "RTT_LOG_DIR=logs"
+REM JLINK_SERIAL is OPTIONAL: the S/N of the probe wired to the board when
+REM several J-Links are attached to the PC. Without it the logger stops
+REM and asks "which emulator?" -- nobody can answer, the capture hangs.
+REM Empty = no selection option passed.
+set "JLINK_SN_SHOWN=auto"
+if not "%JLINK_SERIAL%"=="" set "JLINK_SN_SHOWN=S/N %JLINK_SERIAL%"
 
 if not "%DURATION%"=="" set "RTT_LOG_DURATION=%DURATION%"
 if not "%CHANNEL%"=="" set "RTT_CHANNEL=%CHANNEL%"
@@ -121,6 +127,7 @@ echo ============================================================
 echo  J-Link RTT Logger
 echo  Project : %PROJECT_NAME% (%MCU_FAMILY% / %BOARD_NAME%)
 echo  Device  : %JLINK_DEVICE%
+echo  Probe   : %JLINK_SN_SHOWN%
 echo  I/F     : %JLINK_IF% @ %JLINK_SPEED% kHz
 echo  Channel : %RTT_CHANNEL%
 echo  Capture : %RTT_LOG_DURATION% s
@@ -143,7 +150,7 @@ set "RESET_ARG="
 if "%DO_RESET%"=="1" set "RESET_ARG=-Reset -JLinkBin "%JLINK_BIN%""
 if not "%RESET_WAIT%"=="" set "RESET_ARG=%RESET_ARG% -ResetWaitSec %RESET_WAIT%"
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -LoggerBin "%JLINK_RTT_LOGGER%" -Device "%JLINK_DEVICE%" -If "%JLINK_IF%" -Speed %JLINK_SPEED% -Channel %RTT_CHANNEL% -OutFile "%OUT_FILE%" -DurationSec %RTT_LOG_DURATION% %RESET_ARG%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -LoggerBin "%JLINK_RTT_LOGGER%" -Device "%JLINK_DEVICE%" -If "%JLINK_IF%" -Speed %JLINK_SPEED% -Channel %RTT_CHANNEL% -OutFile "%OUT_FILE%" -DurationSec %RTT_LOG_DURATION% -SerialNumber "%JLINK_SERIAL%" %RESET_ARG%
 set "EXIT_CODE=%ERRORLEVEL%"
 goto :DONE
 

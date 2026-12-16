@@ -62,6 +62,17 @@ warning / error 数。编译后如果 warning 变多、或者有 error，`build.
 
 把 `JLINK_BIN` 指到 `JFlash.exe` 会让 `flash.bat` 直接失效：J-Flash 不认 `-autoconnect` / `-CommanderScript`，要用它得先做 `.jflash` 工程文件。
 
+`JLINK_SERIAL` 是**可选**的探针序列号，**一台 PC 上接了多个 J-Link 时必须填**：
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `JLINK_SERIAL` | 探针 S/N（如 `69403113`） | 选"接了板子那一个"探针。`flash.bat` 传成 `JLink.exe -SelectEmuBySN`，RTT logger 传成 `JLinkRTTLogger.exe -USB`。**留空 = 不选探针**（单探针场景的默认行为） |
+
+不填会怎样：SEGGER 工具发现多个仿真器时会停下来问"用哪一个"，而脚本给它的 stdin 是空文件、
+没人能回答 ⇒ 进程一直等到超时被杀，日志 0 字节（stdout 是块缓冲，被杀时内容全丢）。
+怎么找 S/N：设备管理器里 J-Link 那个 USB 节点的 ID 末尾就是；或跑一次只含 `connect`/`exit` 的
+commander 脚本，输出里有 `S/N:`（再看 `VTref`：接了板子约 3.3 V，空探针 0 V）。
+
 `JLINK_DEVICE` 填的是 **J-Link Commander 里的 device 名**，不是 IAR 的 Options > Device 名。两者经常不一样：
 本仓库示例芯片的 IAR 名是 `YTM32B1MD1`，J-Link 名是 `YTM32B1MD14G0MLHT`（同族还有 `YTM32B1MD14G0MLLT`）。
 

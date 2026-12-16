@@ -42,7 +42,8 @@ param(
     [string]$If = 'JTAG',
     [string]$Speed = '4000',
     [string]$LogFile = '',
-    [int]$Timeout = 0
+    [int]$Timeout = 0,
+    [string]$SerialNumber = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -88,7 +89,7 @@ Write-Output ("[inject] script: " + $scriptPath)
 Write-Output ("[inject] log   : " + $LogFile)
 
 & $runHelper -JLinkBin $JLinkBin -Script $scriptPath -LogFile $LogFile `
-    -Device $Device -If $If -Speed $Speed -Timeout $Timeout
+    -Device $Device -If $If -Speed $Speed -Timeout $Timeout -SerialNumber $SerialNumber
 $rc = $LASTEXITCODE
 if ($null -eq $rc) { $rc = 0 }
 

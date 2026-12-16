@@ -12,7 +12,8 @@
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File jlink_run.ps1 `
   -JLinkBin <JLink.exe> -Script <commander .jlink> -LogFile <日志> `
-  [-Device <名字>] [-If <swd|jtag>] [-Speed <kHz>] [-Timeout <秒>]
+  [-Device <名字>] [-If <swd|jtag>] [-Speed <kHz>] [-Timeout <秒>] `
+  [-SerialNumber <S/N>]
 ```
 
 ## 输入
@@ -26,6 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File jlink_run.ps1 `
 | `-If` | 否 | `SWD` | 接口 |
 | `-Speed` | 否 | `4000` | 接口速度 kHz |
 | `-Timeout` | 否 | `300` | 超时秒数，下限 5 秒 |
+| `-SerialNumber` | 否 | 空 | **探针 S/N**，映射为 `JLink.exe` 的 `-SelectEmuBySN <SN>`。留空则不传（见"已知问题"里的多探针坑） |
 
 ## 输出
 
@@ -52,7 +54,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File jlink_run.ps1 `
 
 - **超时期间 J-Link 不会自己清理现场**，被强杀后探针由驱动重新接管。短时间重试没问题。
 - **日志是块缓冲的**：J-Link 退出（或被杀）时才落盘。被杀时可能只留下部分内容。
-- 不做设备选择：`-device` 传什么就是什么，J-Link 自己的选择对话框不在这里处理。
+  ⇒ 卡死时日志 0 字节是"被 kill 的缓冲全丢"，**不代表 J-Link 一个字都没打印**。
+- 不做**芯片**选择：`-device` 传什么就是什么，J-Link 自己的芯片选择对话框不在这里处理。
+- **多个 J-Link 同时在场时必须给 `-SerialNumber`**：SEGGER 工具会停下来问"用哪个仿真器"，
+  而这里的 stdin 是一个空文件、没人能回答 ⇒ 进程一直等到超时被杀，日志 0 字节。
+  根因与实测见本工程 `docs/STATUS.md` §40.7、`docs/KNOWN_ISSUES.md`（2026-12-16 记录）。
+- **stdin 必须是一个空行，不能是 0 字节文件**：Commander 会打印 `JTAGConf>` 并把**下一行**读作链位置答案。
+  0 字节 stdin 触发 EOF 后，commander 脚本的下一行（`loadfile`）被当成答案吃掉 ——
+  闪存根本没写，但退出码仍是 0（假成功）。
 
 ## 后续工作
 

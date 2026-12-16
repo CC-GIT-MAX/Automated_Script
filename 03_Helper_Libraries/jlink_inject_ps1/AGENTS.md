@@ -60,6 +60,7 @@ exit
 | `-Speed` | 否 | `4000` | 接口速度 kHz，透传给 `jlink_run.ps1` |
 | `-LogFile` | 否 | `%TEMP%\jlink_inject_<ts>.log` | J-Link 输出日志 |
 | `-Timeout` | 否 | `0`（自动） | 超时秒数；自动取 `ceil(AtMs/1000)+60`，不小于它 |
+| `-SerialNumber` | 否 | 空 | 探针 S/N，透传给 `jlink_run.ps1`（→ `JLink.exe -SelectEmuBySN`）。**PC 上接了多个 J-Link 时必填**，否则 Commander 会卡在"选哪个仿真器"上直到超时 |
 
 ## Outputs
 

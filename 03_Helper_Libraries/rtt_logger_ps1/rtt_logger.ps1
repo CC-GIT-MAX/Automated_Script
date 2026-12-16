@@ -6,7 +6,8 @@
 #               -LoggerBin <JLinkRTTLogger.exe> -Device <name> `
 #               -OutFile <file> [-If <swd|jtag>] [-Speed <kHz>] `
 #               [-Channel <n>] [-DurationSec <sec>] `
-#               [-Reset] [-JLinkBin <JLink.exe>] [-ResetWaitSec <sec>]
+#               [-Reset] [-JLinkBin <JLink.exe>] [-ResetWaitSec <sec>] `
+#               [-SerialNumber <S/N>]
 #
 #  Why this exists:
 #    The RTT Viewer shows the stream in a window only. Its logging is
@@ -15,9 +16,15 @@
 #    start it. JLinkRTTLogger.exe ships with the same SEGGER package
 #    and does the same job from the command line:
 #       JLinkRTTLogger.exe -Device <dev> -If <if> -Speed <kHz> \
-#                          -RTTChannel <n> <output file>
+#                          [-USB <S/N>] -RTTChannel <n> <output file>
 #    The firmware therefore needs no log buffer of its own -- the RTT
 #    up buffer that SEGGER_RTT.c already reserves is all it pays for.
+#
+#  -SerialNumber (<S/N>) picks ONE probe when several J-Links are
+#  attached to the PC. Without it the logger stops and asks "which
+#  emulator?" -- and nobody can answer, so the capture hangs.
+#  It maps to JLinkRTTLogger.exe's documented option -USB <SN>.
+#  Empty = today's behaviour (no option passed).
 #
 #  The logger runs until a key is pressed, so the session is stopped
 #  after -DurationSec seconds. Its own stdout is the only proof that
@@ -64,7 +71,8 @@ param(
     [switch]$Reset,
     [string]$JLinkBin = '',
     [int]$ResetWaitSec = 15,
-    [int]$ResetSettleMs = 300
+    [int]$ResetSettleMs = 300,
+    [string]$SerialNumber = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -131,7 +139,8 @@ function Invoke-TargetReset {
         $runner = Find-JLinkRunner
         if ($runner) {
             & $runner -JLinkBin $JLinkBin -Script $cmdr -LogFile $log `
-                      -Device $Device -If $If -Speed $Speed -Timeout 60 | Out-Null
+                      -Device $Device -If $If -Speed $Speed -Timeout 60 `
+                      -SerialNumber $SerialNumber | Out-Null
             $rc = $LASTEXITCODE
             if ($rc -eq 0) { return 0 }
             Write-Output "       jlink_run.ps1 exit code: $rc (log: $log)"
@@ -140,7 +149,9 @@ function Invoke-TargetReset {
         # No runner available: drive JLink.exe directly.
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $JLinkBin
-        $psi.Arguments = "-device `"$Device`" -if `"$If`" -speed $Speed -autoconnect 1 -CommanderScript `"$cmdr`""
+        $snArg = ''
+        if ($SerialNumber -ne '') { $snArg = "-SelectEmuBySN `"$SerialNumber`" " }
+        $psi.Arguments = "-device `"$Device`" $snArg-if `"$If`" -speed $Speed -autoconnect 1 -CommanderScript `"$cmdr`""
         $psi.UseShellExecute = $false
         $psi.RedirectStandardError = $true
         $psi.RedirectStandardInput = $true
@@ -163,7 +174,11 @@ function Invoke-TargetReset {
 
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = $LoggerBin
-$psi.Arguments = "-Device `"$Device`" -If `"$If`" -Speed $Speed -RTTChannel $Channel `"$OutFile`""
+# -USB <SN> picks ONE probe when several J-Links are attached. Without it
+# the logger stops and asks "which emulator?" and nobody can answer.
+$snArg = ''
+if ($SerialNumber -ne '') { $snArg = "-USB `"$SerialNumber`" " }
+$psi.Arguments = "-Device `"$Device`" -If `"$If`" -Speed $Speed $snArg-RTTChannel $Channel `"$OutFile`""
 $psi.UseShellExecute = $false
 $psi.RedirectStandardOutput = $true
 $psi.RedirectStandardError = $true

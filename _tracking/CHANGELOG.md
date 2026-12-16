@@ -2,6 +2,42 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-16 -- J-Link 调用链支持"按序列号选探针"（`JLINK_SERIAL`）
+
+**What changed**:
+
+- **`jlink_run.ps1` 新增 `-SerialNumber`**：非空时透传 `JLink.exe` 的官方批量参数
+  `-SelectEmuBySN <SN>`；空值 = 不传（行为与之前完全一致）。
+- **`rtt_logger.ps1` 新增 `-SerialNumber`**：透传给 `JLinkRTTLogger.exe` 的 `-USB <SN>`，
+  **同时**透传给复位那一步的 `JLink.exe`（`-SelectEmuBySN`）——
+  两个工具必须指向同一个探针，否则 logger 挂的和复位用的不是同一支。
+- **`flash.bat` / `rtt_logger.bat`**：从 `project.env.bat` 读新的 `JLINK_SERIAL` 槽并透传；
+  表头多打一行 `Probe : S/N <sn>`（未配置时打 `auto`），一眼能看出这次选了哪支探针。
+- **`jlink_inject.ps1` 一并加 `-SerialNumber`**：它调用同一个 `jlink_run.ps1`，
+  不透传的话多探针场景同样会挂（故障注入流程一起卡住）。
+- **env 模板**（`06_Project_Examples\YTM32B1MD1_FlexCAN\project.env.bat`）新增
+  `set "JLINK_SERIAL="` 与配套注释段；`new_project.bat` 从这里拷贝模板，新工程自动带上这个槽。
+- **文档同步**：两个 helper 的 `AGENTS.md`（参数表 + 已知问题）、
+  `05_Documentation\operation_guides\02-project-config.md`（env 字段说明）。
+
+**Why**：
+
+- **多个 J-Link 同时在场时，SEGGER 工具会停下来问"用哪个仿真器"**，
+  而脚本给的 stdin 是空文件、没人能回答 ⇒ 进程一直等到超时被杀，
+  **日志 0 字节**（stdout 块缓冲，被杀时内容全丢），看起来像"探针坏了"。
+- 实测与复现：`GD32A511_MCAL_Verify` 工程，PC 上接两支 J-Link
+  （S/N `69403113` = V9 / VTref 3.296V 接板子；S/N `601012352` = V11 / VTref 0V 空），
+  `flash.bat --verify` 连挂 4 次、手工单跑 `JLink.exe` 也零输出 + 40 s 超时；
+  加上 `-SelectEmuBySN 69403113` 后**立刻**连上并完成烧录 + 读回校验。
+  详见该工程 `docs/STATUS.md` §40.7 与 `docs/KNOWN_ISSUES.md`（2026-12-16 记录）。
+
+**踩坑记录（写进 `jlink_run.ps1` 注释）**：
+
+- **stdin 必须是"一个空行"（2 字节），不能是 0 字节文件**。Commander 会打印 `JTAGConf>`
+  并把**下一行**读作链位置答案；0 字节 stdin 触发 EOF 后，
+  commander 脚本的下一行（`loadfile`）被当成答案吃掉 ——
+  **闪存根本没写，但退出码仍是 0**（假成功，极易误判）。
+
 ## 2026-12-15 -- `.scripts\` 只入库两个共享清单（脚本副本退出版本库）
 
 **What changed**:

@@ -53,6 +53,13 @@ if "%JLINK_SPEED%"=="" set "JLINK_SPEED=4000"
 if "%IAR_OUTPUT_EXT%"=="" set "IAR_OUTPUT_EXT=.out"
 if "%FLASH_LOG_DIR%"=="" set "FLASH_LOG_DIR=flash_logs"
 if "%JLINK_TIMEOUT%"=="" set "JLINK_TIMEOUT=300"
+REM JLINK_SERIAL is OPTIONAL. Set it to the S/N of the probe that is
+REM wired to the board when several J-Links are attached to the PC:
+REM without it the Commander stops and asks "which emulator?" and the
+REM empty stdin means nobody can answer -- the run blocks until the
+REM timeout (log stays 0 bytes). Empty = no selection option passed.
+set "JLINK_SN_SHOWN=auto"
+if not "%JLINK_SERIAL%"=="" set "JLINK_SN_SHOWN=S/N %JLINK_SERIAL%"
 
 REM ---- Resolve the flash artifact ----
 set "FLASH_FILE="
@@ -97,6 +104,7 @@ echo ============================================================
 echo  JLink Flash Script
 echo  Project : %PROJECT_NAME% (%MCU_FAMILY% / %BOARD_NAME%)
 echo  Device  : %JLINK_DEVICE_RESOLVED%
+echo  Probe   : %JLINK_SN_SHOWN%
 echo  I/F     : %JLINK_IF% @ %JLINK_SPEED% kHz
 echo  Image   : %FLASH_FILE%
 echo  Verify  : %VERIFY%
@@ -122,7 +130,7 @@ REM answered by a human) and a hard timeout (a dialog or a target that
 REM stopped answering SWD can no longer hang the script forever).
 set "RUNNER=%_SCRIPT_DIR%lib\jlink_run.ps1"
 if not exist "%RUNNER%" goto :NO_RUNNER
-powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -JLinkBin "%JLINK_BIN%" -Device "%JLINK_DEVICE_RESOLVED%" -If "%JLINK_IF%" -Speed "%JLINK_SPEED%" -Script "%JLINK_SCRIPT%" -LogFile "%LOG_FILE%" -Timeout %JLINK_TIMEOUT%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%RUNNER%" -JLinkBin "%JLINK_BIN%" -Device "%JLINK_DEVICE_RESOLVED%" -If "%JLINK_IF%" -Speed "%JLINK_SPEED%" -Script "%JLINK_SCRIPT%" -LogFile "%LOG_FILE%" -Timeout %JLINK_TIMEOUT% -SerialNumber "%JLINK_SERIAL%"
 set "JLINK_RC=%ERRORLEVEL%"
 
 if exist "%JLINK_SCRIPT%" del "%JLINK_SCRIPT%" >nul 2>&1

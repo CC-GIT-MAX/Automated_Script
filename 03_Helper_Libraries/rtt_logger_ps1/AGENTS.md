@@ -21,16 +21,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File rtt_logger.ps1 `
     -LoggerBin D:\IAR_AND_JLINK\JLink\JLinkRTTLogger.exe `
     -Device GD32A511BZ -OutFile D:\proj\logs\rtt_run.log `
     -Reset -JLinkBin D:\IAR_AND_JLINK\JLink\JLink.exe `
-    [-ResetWaitSec 15] [-ResetSettleMs 300]
+    [-ResetWaitSec 15] [-ResetSettleMs 300] [-SerialNumber <S/N>]
 ```
 
 Logger 的命令行形式（SEGGER 官方，实测有效）：
 
 ```bat
-JLinkRTTLogger.exe -Device <dev> -If <if> -Speed <kHz> -RTTChannel <n> <输出文件>
+JLinkRTTLogger.exe -Device <dev> -If <if> -Speed <kHz> [-USB <S/N>] -RTTChannel <n> <输出文件>
 ```
 
-最后一个位置参数就是输出文件。其余可选参数：`-RTTAddress`、`-RTTSearchRanges`、`-SelectEmuBySN`。
+最后一个位置参数就是输出文件。其余可选参数：`-RTTAddress`、`-RTTSearchRanges`。
+**选探针用 `-USB <S/N>`**（不是 `-SelectEmuBySN`，那是 `JLink.exe` 自己的选项）。
+
+> **多个 J-Link 同时在场时必须给 `-SerialNumber`**：Logger 会停下来问"用哪个仿真器"，
+> 而这里 stdin 是空的、没人能回答 ⇒ 抓取一直挂住。`-SerialNumber` 会同时透传给
+> Logger 的 `-USB` 和复位那一步 `JLink.exe` 的 `-SelectEmuBySN`。
 
 ## 输入 / 输出
 

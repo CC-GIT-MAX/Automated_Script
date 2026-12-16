@@ -80,6 +80,17 @@ REM                     chip it really used and fails (exit 3) if J-Link had
 REM                     to ask the operator to pick one.
 REM   JLINK_IF          SWD / JTAG / FINE / ...           (default SWD)
 REM   JLINK_SPEED       interface speed in kHz            (default 4000)
+REM   JLINK_SERIAL      OPTIONAL: S/N of the probe wired to the board.
+REM                     Set it when several J-Links are attached to the
+REM                     PC. Without it J-Link stops and asks "which
+REM                     emulator?" and nobody can answer (the scripts
+REM                     give it an empty stdin), so the run blocks until
+REM                     the timeout and the log stays 0 bytes.
+REM                     flash.bat passes it as -SelectEmuBySN, the RTT
+REM                     logger as -USB. How to find the S/N: the device
+REM                     manager's J-Link USB node ends with it, and a
+REM                     "connect only" Commander run prints "S/N:".
+REM                     Empty = no probe selection (default).
 REM   JLINK_FLASH_FILE  optional override for the image path
 REM   FLASH_LOG_DIR     flash log directory               (default flash_logs)
 REM   RTT_CHANNEL       RTT up channel to record           (default 0)
@@ -94,6 +105,7 @@ set "JLINK_RTT_LOGGER=D:\IAR_AND_JLINK\JLink\JLinkRTTLogger.exe"
 set "JLINK_DEVICE=YTM32B1MD14G0MLHT"
 set "JLINK_IF=SWD"
 set "JLINK_SPEED=4000"
+set "JLINK_SERIAL="
 set "FLASH_LOG_DIR=flash_logs"
 set "RTT_CHANNEL=0"
 set "RTT_LOG_DURATION=15"
