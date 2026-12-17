@@ -2,6 +2,64 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-17 -- 新增 DSLogic 逻辑分析仪工具（dslogic profile）
+
+**What changed**:
+
+- **新增 `03_Helper_Libraries/dslogic_tool_py/dslogic_tool.py`**：DSLogic Plus 的采集 / 波形导出 /
+  离线协议解码工具，六个子命令 `devices` / `capture` / `info` / `decoders` / `decode` / `selftest`。
+  采集走 DSView 的 Python 绑定 `pydsview`，解码走 `sigrok-cli`。
+  选这条路是因为两者互补：sigrok-cli **连不上**本机 DSLogic Plus（USB PID_0034 不在它的
+  `dreamsourcelab-dslogic` 驱动白名单里，`--scan` 恒为 0 设备），但解码器全集有 131 个；
+  pydsview 能认设备、能采能导，但没有解码器 API。所以 pydsview 采集导出 VCD，sigrok-cli 离线解码。
+- **新增 `03_Helper_Libraries/dslogic_bat/dslogic.bat`**：项目入口，从 `project.env.bat` 的
+  `DSLOGIC_PYTHON` / `DSLOGIC_SIGROK` 槽位取解释器与 sigrok-cli 路径。
+  它**直接 call project.env.bat**而不是经 `lib/common.bat`：common.bat 硬性要求 IAR 工具链槽位，
+  没有 IAR 构建的工程会被 `exit /b 99` 挡掉，而这个工具是仪器工具，任何工程都要能用。
+- **`script_manifest.json` 注册 `dslogic_bat` / `dslogic_tool_py` 与 `dslogic` profile**；
+  `SCRIPT_LIBRARY.md` 的 profile 表与目录表同步登记。
+
+**踩过的坑（都写进 per-script AGENTS.md 了）**:
+
+- 阈值电压要用 `Config.VTH`（30072，float，伏）；`Config.THRESHOLD`（30071）是枚举**索引**，
+  拿它写 1.65 会把配置写坏。
+- 激活设备必须 `ctx.activate_device(handle)`；`ctx.get_device()` 收的是索引，传 handle 必失败。
+- `res.num_samples` 在 LOGIC 模式恒为 0，真实样本数是 `len(res.channel_data(0))`。
+- `channel_data(pos)` 的 `pos` 是启用通道数组里的位置，不是物理通道号，要按 `res.channel_indices` 映射。
+- VCD 的 timescale 必须等于采样周期：sigrok 从 timescale 反推采样率，写错就整体错一个数量级
+  （1 MHz 被读成 1 GHz）。`Exporter.to_vcd` 默认 `1ns`，必须显式传。工具因此只接受能整除 1e6 的速率。
+- **sigrok 退出码不可信**：解码器启动失败时它仍返回 0，只是 stdout 为空、stderr 有 `ChannelError`。
+  工具单独判空输出，并在解码前先 `--show` 核对文件里的通道名，给出"哪个通道不存在、实际有哪些"。
+- 字节级输出只能走 `--protocol-decoder-jsontrace`；`-A <annotation>` 各种写法都报 not found。
+- 通道绑定必须用完整名 `logic.CHn`；用短名 `CH0` 报 `No channel with name "CH0" found`。
+- 16 通道时 1M 样本会空返回，500k 正常；工具按 `8000000 / 通道数` 自动收敛并打印 clamped 提示。
+
+**验证**：真机 DSLogic Plus 上 CH0=PA09 采 1 MHz / 0.2 s，`captured=200704 ok`，
+`ch0(PA09) high=0 low=200704 edges=0`（与 J-Link 读 `GPIOA_IN=0` 一致）；
+`sigrok-cli --show` 从导出的 VCD 反推出 `Samplerate: 1000000`；合成 SPI VCD 解出 `A5`。
+
+## 2026-12-17 -- dslogic 工具：新增触发采集与波形分析
+
+- **触发采集**：`capture` 新增 `--trigger <ch>=<R|F|1|0|X|C>` 与 `--trigger-pos`。
+  用 pydsview 的 `TriggerConfig`（`ds_trigger_*`，设备级全局设置）在 `activate_device()` 之后、
+  `capture()` 之前武装；采集后用 `res.trigger_pos` 判断有没有命中，没命中打印
+  `WARN trigger ... did not fire`。用途：抓"开机那一瞬"这种一次性波形（先武装，再复位板子）。
+- **波形分析**：新增 `analyze` 子命令，解析 VCD，输出每个有变化的通道的 transitions /
+  rises / 频率 / 占空比。周期取上升沿间隔的中位数，高电平取每周期高电平时间的中位数，
+  采集窗口首尾截断半个周期不会带偏结果。用途：把 DSView 测出的频率/占空比和固件自己的
+  DWT 测量值对拍。
+- **selftest 从 3 项扩到 4 项**：合成 SPI 解码 / 时基映射 / 合成 PWM 测量（50 kHz、25%）/ 真机采集。
+- **文档**：`dslogic_tool_py/AGENTS.md` 同步新增参数、输出、已知问题（触发是全局设置、
+  没命中不报错、analyze 按整周期算）、移植清单里的子命令数量。
+
+**Encoding**: `dslogic_tool.py` 保持 ASCII + LF；中文 `.md` 用 UTF-8 BOM + LF。
+
+**Verification**: 离线自检 4/4 PASS（合成 PWM 测量 50 kHz / 25%）；真机自检 4/4 PASS
+（DSLogic Plus，CH0 采到 20480 样本），两种方式退出码都是 0，最后一行 `selftest ok`。
+**真机触发验证**: 用"先武装、后复位"在 PA9 上做了三轮（`--trigger 0=F` / `0=R` / `0=C`）——
+触发确实命中、触发点在缓冲 50%、没命中时采集等到超时；
+但 **`R`/`F`/`C` 三者行为一致**（都命中同一个上升沿），已写进 per-script 手册的已知问题。
+
 ## 2026-12-16 -- 脚本栈四个真缺陷：空清单、干跑落盘、清单格式漂移、watcher 永不编译
 
 **What changed**:

@@ -48,6 +48,7 @@
 | `reports` | Daily / weekly / monthly report scripts | daily_report, weekly_report_bat, weekly_report_ps1, monthly_report_bat, monthly_report_ps1, common, agent_cli |
 | `jlink-diag` | Optional manual J-Link device-name resolver | jlink_device |
 | `jlink-inject` | Runtime fault injection via J-Link | jlink_inject, jlink_run |
+| `dslogic` | DSLogic 逻辑分析仪采集 + 离线协议解码 | dslogic_bat, dslogic_tool_py |
 | `update` | Project-local template update wrapper | update |
 | `iar-jlink` | Combined IAR build + J-Link flash + RTT logger | iar-build + jlink-flash + rtt-logger 的并集（10 个脚本） |
 
@@ -62,6 +63,8 @@
 | `jlink_result` | `.scripts/lib/jlink_result.ps1` | 解析 J-Link 会话日志，判定烧录/校验结果与设备是否被固定 | - | iar-jlink, jlink-flash |
 | `jlink_device` | `.scripts/lib/jlink_device.ps1` | 手工把模糊芯片名解析为 J-Link 精确 device 名（ExpDevList 诊断） | - | jlink-diag |
 | `jlink_inject` | `.scripts/lib/jlink_inject.ps1` | 通过 J-Link 执行运行时寄存器/内存故障注入（依赖 jlink_run） | jlink_run | jlink-inject |
+| `dslogic_bat` | `.scripts/dslogic.bat` | DSLogic 工具的项目入口（从 project.env.bat 取解释器与 sigrok-cli 路径） | dslogic_tool_py | dslogic |
+| `dslogic_tool_py` | `.scripts/lib/dslogic_tool.py` | DSLogic 逻辑分析仪采集/波形导出/离线协议解码（pydsview + sigrok-cli） | - | dslogic |
 | `rtt_logger_ps1` | `.scripts/lib/rtt_logger.ps1` | J-Link RTT Logger 限时录制实现，判定控制块与数据是否收到 | jlink_run | iar-jlink, rtt-logger |
 | `rtt_conf_check` | `.scripts/lib/rtt_conf_check.ps1` | 检查 SEGGER_RTT_Conf.h 上行缓冲大小与写入模式 | - | iar-jlink, rtt-logger |
 | `agent_cli` | `.scripts/lib/agent_cli.ps1` | 按当前 harness（mcode/codex/claude/dsh）调用对应 agent CLI | - | fix-build, generate-agents, reports, watcher |

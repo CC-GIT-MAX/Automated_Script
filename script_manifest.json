@@ -46,6 +46,20 @@
       ],
       "description": "通过 J-Link 执行运行时寄存器/内存故障注入（依赖 jlink_run）"
     },
+    "dslogic_bat": {
+      "source": "03_Helper_Libraries/dslogic_bat/dslogic.bat",
+      "target": ".scripts/dslogic.bat",
+      "requires": [
+        "dslogic_tool_py"
+      ],
+      "description": "DSLogic 工具的项目入口（读 project.env.bat 的 DSLOGIC_PYTHON 槽位）"
+    },
+    "dslogic_tool_py": {
+      "source": "03_Helper_Libraries/dslogic_tool_py/dslogic_tool.py",
+      "target": ".scripts/lib/dslogic_tool.py",
+      "requires": [],
+      "description": "DSLogic 逻辑分析仪采集/波形导出/离线协议解码（pydsview + sigrok-cli）"
+    },
     "rtt_logger_ps1": {
       "source": "03_Helper_Libraries/rtt_logger_ps1/rtt_logger.ps1",
       "target": ".scripts/lib/rtt_logger.ps1",
@@ -248,6 +262,12 @@
       "description": "Optional manual J-Link device-name resolver",
       "scripts": [
         "jlink_device"
+      ]
+    },
+    "dslogic": {
+      "description": "DSLogic 逻辑分析仪采集与离线协议解码",
+      "scripts": [
+        "dslogic_bat"
       ]
     },
     "jlink-inject": {
