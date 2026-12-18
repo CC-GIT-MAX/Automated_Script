@@ -2,6 +2,27 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-18 -- 修 CI 校验 job 的 YAML 锚点错误（流水线 failed 且 0 个 job 的真因）
+
+**Context**: 保护机制推到 p2532-hd 后，流水线 44791 直接 **failed 且一个 job 都没有** ——
+这不是某个 job 跑挂了，是 `.gitlab-ci.yml` 解析失败，job 根本没创建。
+
+**What changed**:
+
+- **CI job 的 script 改成块标量**：`- & powershell ...` 里的 `&` 被 YAML 当成**锚点标记**，
+  而 `&` 与名字之间有空格 → 解析报错
+  `did not find expected alphabetic or numeric character while scanning an anchor`。
+  改成 `- |` 块标量后，`&` 回到 PowerShell 调用运算符的语义，脚本整段交给 runner 的 PowerShell 执行。
+- AGENTS.md 里的 CI 片段同步修正，并补上这条坑。
+
+**踩到的坑**:
+
+1. **YAML 列表项里不能裸写 `&`。** 想调用可执行文件，要用块标量 `|` 把 `& xxx ...` 包起来。
+2. **「流水线 failed + 0 个 job」= 配置没解析成功**，不是 job 失败 —— 别去查 runner 或脚本。
+3. **改 CI 配置后用 `GET /projects/:id/ci/lint` 验**（MCP 工具 `validate_project_ci_lint`，
+   支持 `content_ref` 直接读远端分支上的文件）。本地脚本会误报：它把 stages 首项的行尾注释
+   当成了 stage 名，报了个根本不存在的「stage=review 不在 stages 里」。
+
 ## 2026-12-18 -- 索引校验口径修正：保护机制的文件本身也要占索引行
 
 **Context**: 保护机制落地后发现一个**会在提交那一刻炸**的缺口：

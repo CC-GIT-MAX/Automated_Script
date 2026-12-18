@@ -92,8 +92,9 @@ CI 里这样用（注意 PowerShell 不会自动把外部命令退出码变成 j
 index-check:
   stage: review
   script:
-    - & powershell -NoProfile -ExecutionPolicy Bypass -File tools/index/verify_index.ps1 -RepoRoot . -SkipIfNoIndex
-    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - |
+      & powershell -NoProfile -ExecutionPolicy Bypass -File tools/index/verify_index.ps1 -RepoRoot . -SkipIfNoIndex
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   tags:
     - yuntu-windows-docker
 ```
@@ -178,6 +179,11 @@ index-check:
 - **保护机制的文件本身也要占索引行** —— `.gitlab-ci.yml`、`.gitlab/CODEOWNERS`、`tools/index/verify_index.ps1`
   要在各自目录的索引里各占一行，工程根导航还要补 `.gitlab/`、`tools/index/` 两个目录条目。
   少了就报「索引缺这一行」。
+9. **YAML 列表项里不能裸写 `&`。** `- & powershell ...` 里的 `&` 被 YAML 当成**锚点标记**，
+   而 `&` 与名字之间有空格 → 解析直接失败，报 `did not find expected alphabetic or numeric character while scanning an anchor`。
+   GitLab 上的表现是**流水线 failed 且一个 job 都没有**（配置没解析成功，job 根本没创建），不是某个 job 跑挂了。
+   要调用可执行文件，用块标量 `|` 把 `& powershell ...` 整段放进去 —— 此时 `&` 是 PowerShell 调用运算符，不是 YAML 锚点。
+   改完用 `GET /projects/:id/ci/lint`（MCP 工具 `validate_project_ci_lint`）验，别靠本地脚本猜。
 
 ## Transplant checklist
 
