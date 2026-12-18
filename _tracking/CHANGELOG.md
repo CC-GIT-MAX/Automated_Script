@@ -2,17 +2,23 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
-## 2026-12-18 -- CODEOWNERS 在本机内网实例实测不生效；保护机制实际只有 CI 那一层
+## 2026-12-18 -- CODEOWNERS 在本机内网实例实测未观察到效果（原因待查）；保护机制实际只有 CI 那一层
 
 **Context**: 保护机制落地后要验证「CODEOWNERS + CI 校验」到底哪一半真的生效。
 在 p2532-hd 上推分支 + 开 MR 实测。
+（同日复核：原结论写成「完全不生效」下得过重，已收紧为「未观察到效果，原因待查」，见下方 What changed。）
 
 **What changed**:
 
-- **实测结论：CODEOWNERS 在本机内网 GitLab（192.168.80.233:9090）上完全不生效**。
-  `.gitlab/CODEOWNERS` 与仓库根 `CODEOWNERS` 两种位置都试过：开 MR 改 `_INDEX.md` 时，
-  GitLab 既不自动把 code owner 加为审核人，`/approvals` 端点也没有任何规则。
-  查不到本实例许可层级（`/api/v4/version` 401、项目接口 404，现有 token 权限不足）。
+- **实测结论：CODEOWNERS 在本机内网 GitLab（192.168.80.233:9090）上未观察到任何效果，原因尚未定位。**
+  探针 MR !95 的**目标分支上已放** `.gitlab/CODEOWNERS`、改动含根 `_INDEX.md`：GitLab 既不自动把
+  code owner 加为审核人，`/approvals` 端点也没有任何规则。
+  - 已排除：文件位置（`.gitlab/` 与仓库根都试过）、规则语法（`**/` 按官方 globstar 语义跨层级、含零层）。
+  - 未查清：① 许可层级 —— CODEOWNERS 是 **Premium/Ultimate** 功能，`/api/v4/version` 401、项目接口 404，
+    现有 token 权限不足；② 强制审批要求**目标分支受保护**并勾选「Code owner approval」，查不到受保护分支配置；
+    ③ GitLab 拿**目标分支**的 CODEOWNERS 比对改动文件，而该文件**尚未进入默认分支 `main`** ——
+    所以 MR !94（target=`main`）本身不是有效探针。
+  - ⇒ 结论只能写「未观察到效果、原因待查」，**不能写成「不生效」**；合并进 `main` 后必须重测。
 - **CI 校验那一层确认生效**：runner `yuntu-3`（Windows/pwsh）上 `index-check` 正常执行、
   退出码正确传递，并当场抓出一行过期索引（`.gitlab-ci.yml` 行数没跟上）把流水线判失败；
   同步行数后再跑即通过（18 份索引 / 195 行 / 0 问题）。
@@ -26,6 +32,9 @@
    再看 `/approvals` 有没有规则。测完把探针 MR 关掉、分支删掉。
 2. **清空 reviewer 再看会不会自动加回，这个测法不成立** —— 显式传 `reviewer_ids` 可能直接
    覆盖掉 code owner 同步，看起来像「不生效」，其实是测法有歧义。要用新建 MR 的方式测。
+3. **目标分支上必须已经有 CODEOWNERS**，否则测的是「没有该文件」而不是「规则不生效」。
+   位置有优先级（仓库根 > `docs/` > `.gitlab/`），只留一份；路径不以 `/` 开头按 globstar 处理，
+   匹配任意层级；`*_INDEX.md` 会额外匹配 `ABC_INDEX.md` 之类，别用。
 
 ## 2026-12-18 -- 修 CI 校验 job 的 YAML 锚点错误（流水线 failed 且 0 个 job 的真因）
 

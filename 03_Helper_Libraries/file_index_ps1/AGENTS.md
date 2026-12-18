@@ -85,7 +85,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File verify_index.ps1 -RepoRoot <工程
 ```
 
 **它不检查描述写得对不对** —— 那属于语义判断，靠 review（注意：2026-12-18 实测，本机内网 GitLab 实例上
-`.gitlab/CODEOWNERS` **不生效**，不会自动加 code owner 为审核人，所以这层只能靠人看）。
+`.gitlab/CODEOWNERS` **未观察到任何效果、原因待查**，不会自动加 code owner 为审核人，所以这层只能靠人看）。
 
 CI 里这样用（注意 PowerShell 不会自动把外部命令退出码变成 job 失败）：
 
