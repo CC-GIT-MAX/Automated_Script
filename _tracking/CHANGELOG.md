@@ -2,6 +2,31 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-18 -- CODEOWNERS 在本机内网实例实测不生效；保护机制实际只有 CI 那一层
+
+**Context**: 保护机制落地后要验证「CODEOWNERS + CI 校验」到底哪一半真的生效。
+在 p2532-hd 上推分支 + 开 MR 实测。
+
+**What changed**:
+
+- **实测结论：CODEOWNERS 在本机内网 GitLab（192.168.80.233:9090）上完全不生效**。
+  `.gitlab/CODEOWNERS` 与仓库根 `CODEOWNERS` 两种位置都试过：开 MR 改 `_INDEX.md` 时，
+  GitLab 既不自动把 code owner 加为审核人，`/approvals` 端点也没有任何规则。
+  查不到本实例许可层级（`/api/v4/version` 401、项目接口 404，现有 token 权限不足）。
+- **CI 校验那一层确认生效**：runner `yuntu-3`（Windows/pwsh）上 `index-check` 正常执行、
+  退出码正确传递，并当场抓出一行过期索引（`.gitlab-ci.yml` 行数没跟上）把流水线判失败；
+  同步行数后再跑即通过（18 份索引 / 195 行 / 0 问题）。
+- p2532-hd 的 `.gitlab/CODEOWNERS` 注释、`docs/KNOWN_ISSUES.md` 新增条目、
+  `docs/STATUS.md` §5 记录实测结论；skill 与本文件同步。
+
+**踩到的坑**:
+
+1. **CODEOWNERS 未必生效，必须开一个 MR 实测。** 验证手法：建一个只碰目标文件的小 MR，
+   **不设 reviewer_ids**，看 GitLab 会不会自动把 code owner 加为审核人；
+   再看 `/approvals` 有没有规则。测完把探针 MR 关掉、分支删掉。
+2. **清空 reviewer 再看会不会自动加回，这个测法不成立** —— 显式传 `reviewer_ids` 可能直接
+   覆盖掉 code owner 同步，看起来像「不生效」，其实是测法有歧义。要用新建 MR 的方式测。
+
 ## 2026-12-18 -- 修 CI 校验 job 的 YAML 锚点错误（流水线 failed 且 0 个 job 的真因）
 
 **Context**: 保护机制推到 p2532-hd 后，流水线 44791 直接 **failed 且一个 job 都没有** ——
