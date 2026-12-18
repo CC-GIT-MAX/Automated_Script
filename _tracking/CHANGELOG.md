@@ -2,6 +2,154 @@
 
 > 最新条目在前。每条 entry 是带日期的 summary，下面用 bullet 列出改了什么、为什么。
 
+## 2026-12-18 -- 索引校验口径修正：保护机制的文件本身也要占索引行
+
+**Context**: 保护机制落地后发现一个**会在提交那一刻炸**的缺口：
+`verify_index.ps1` 按 `git ls-files` 取期望集合（只含已入库文件），
+而 `.gitlab-ci.yml`、`.gitlab/CODEOWNERS`、`tools/index/verify_index.ps1` 是**新增且尚未入库**的文件。
+一旦提交，它们变成受版本管理的文件却没有任何索引行 → CI 立刻报「索引缺这一行」。
+
+**What changed**:
+
+- **期望集合改为 `git ls-files` + `git ls-files --others --exclude-standard`**
+  （已入库 + 未入库但未被忽略）。提交前本地就能查出缺行；提交后 `--others` 为空，
+  集合与纯 `ls-files` 完全一致，**CI 行为不变**。
+- **`file_index.ps1`（`Scan`/`Parts`/`Diff`）改用同一套口径** ——
+  agent 拿到的清单与 CI 的期望集合天然对齐，不会两边打架。
+- **MCAL_Verify 补齐索引**：新增 `.gitlab/_INDEX.md`（CODEOWNERS）与 `tools/index/_INDEX.md`
+  （verify_index.ps1），工程根 `_INDEX.md` 补 `.gitlab-ci.yml` 行与两个目录条目
+  → 71 份索引 / 444 行 / 0 问题。
+
+**踩到的坑**:
+
+1. **保护机制的文件本身也是受版本管理的文件**，不能豁免。豁免掉就等于把缺口推迟到提交那一刻。
+2. **`git ls-files --others --exclude-standard` 会把没入库的 `_INDEX.md` 也列出来** ——
+   但 `_INDEX.md` 已在 `Test-Excluded` 里排除，不会自我扰动。
+
+## 2026-12-18 -- 目录级索引的保护机制：CODEOWNERS + CI 校验
+
+**Context**: 用户问「`_INDEX.md` 如何约束不被随意修改？提交后被其他人获取如何避免被修改？」
+
+**先纠正前提**: Git **没有文件级只读** —— `.gitignore`、`skip-worktree`、`assume-unchanged`
+只保护自己那一份工作副本，对别人无效。能做到的上限是「改动必须经 owner 审批才能进主干」
++「改坏的在合入前被机器挡住」。
+
+**What changed**:
+
+- **新增 `03_Helper_Libraries/file_index_ps1/verify_index.ps1`**（只读，给 CI 用）：
+  | 检查 | 说明 |
+  |---|---|
+  | 覆盖 | 每个入库文件都有一行索引，索引里没有多余行 |
+  | 行数 | 索引里的行数与源文件实际行数一致 |
+  | 格式 | 每行 3 个单元格、描述非空、无本机绝对路径 |
+  | 粒度 | 行数 > 300 的必须带第二行内部要点，≤ 300 的不得带 |
+  | 导航 | 「上级导航」指向的 `_INDEX.md` 必须真实存在 |
+  退出码 **0 = 通过 / 1 = 不通过**；`-SkipIfNoIndex` 让尚未建索引的仓跳过，不阻断流水线。
+  它**不**判定描述写得对不对 —— 那是语义判断，靠 CODEOWNERS + review。
+- **CODEOWNERS**：两仓加 `.gitlab/CODEOWNERS`，内容 `**/_INDEX.md  @chencong`。
+  必须用 `**/` 跨层级（`*_INDEX.md` 只匹配仓库根）；强制审批是 GitLab Premium/Ultimate 功能，
+  CE 版本只当建议 reviewer —— 配完要开一个 MR 试一次才知道是否生效。
+- **CI job**：p2532-hd 加进现有 `.gitlab-ci.yml`（stage: review），MCAL_Verify 新建 `.gitlab-ci.yml`。
+- **校验脚本随仓入库**（`tools/index/verify_index.ps1`），CI 不依赖外部仓库；
+  白名单式 `.gitignore` 的 p2532-hd 放行了 `!/tools` 与 `!/.gitlab`（**字节追加，原 1550 字节逐字节未变**）。
+
+**踩到的两个坑**:
+
+1. **中间层目录没有自己的索引。** 只有子目录、自身没有入库文件的目录（如 `app/Common/`）
+   在 git 里不存在，因此不会生成 `_INDEX.md`。这类目录的「上级导航」必须指向**最近的、实际有
+   索引的祖先目录**（`app/Common/inc/_INDEX.md` → `app/_INDEX.md`），否则导航链断、CI 报
+   「上级导航指向不存在的文件」。中间层目录的职责写在**工程根 `_INDEX.md` 的目录导航表**里。
+2. **PowerShell 方法调用里的 `-f` 必须加括号。** `$list.Add("{0} {1}" -f $a, $b)` 会被解析成
+   `Add(("{0} {1}" -f $a), $b)` —— 逗号先被当成方法参数分隔符，格式串占位符比参数多，
+   抛 `Index must be greater than or equal to zero and less than the size of the argument list`。
+   正确写法 `$list.Add(("{0} {1}" -f $a, $b))`。
+
+## 2026-12-18 -- 文件索引改为**目录级**：每个目录一份 `_INDEX.md`
+
+**Context**: 上一版做的是**一张平铺总表** —— p2532-hd 的 193 个文件挤在一个 `INDEX.md` 里，
+122 KB、**十万 token 量级**。用户指出：*"一个 INDEX 文件的内容太多，包含了路径下所有文件的信息，
+一次输入的信息太多，会不会导致输入大量无用信息？关键信息被降权重？"* —— **判定成立**：
+真正与当前任务相关的可能只有 3 行，其余全是噪声，注意力被摊薄是必然的。
+
+**What changed**:
+
+- **索引形态：一张平铺总表 → 每个目录一份 `_INDEX.md`**（工程根那份是导航 + 快速定位提示）。
+  - 一份索引只列**直属下一层**（本层文件表 + 子目录一行）—— 递归列全部后代会让根索引又变全量。
+  - 粒度：**一行职责**；**行数 > 300** 的文件才补第二行内部要点（`<br>` 连接）。
+  - 文件名用 **`_INDEX.md`** 不叫 `INDEX.md`：工程里普遍已有 `docs\INDEX.md`（工程文档入口），
+    同目录同名会冲突，而且那个是真源文档、不能覆盖。
+- **脚本三处改造**：
+  | 改动 | 为什么 |
+  |---|---|
+  | `Test-Excluded` 排除 `_INDEX.md` | 否则索引自己进下一轮扫描，变成永远补不完的"新增文件"缺口，自我扰动 |
+  | `Merge` 改为**递归**收各仓所有 `_INDEX.md` | 只读 `<仓库>\INDEX.md` 的话，目录级方案下工作区总表几乎为空 |
+  | `Parts` 改为**按目录**切分（`## DIR <目录>` + 「文件名\t行数」） | 产出单位就是"一个目录一份 `_INDEX.md`" |
+- **新增 skill `project-file-index`**（MCode + Claude CLI + codex 三端共用同一份）：
+  `SKILL.md` + `references/worker-prompt.md`（worker 提示词模板、特殊文件读法表）+
+  `references/verify.md`（校验命令、gitignore 字节追加、编码行尾约定）。
+- **试点改在 `MCAL_Verify`**（441 文件 / 69 目录）上做 —— p2532-hd 那版是旧形态，不作数。
+
+**规模对照**: 上一版否掉"每目录一份"时算的是**全工作区 37 个仓的 12,412 个目录**；
+现在只做 8 个自维护工程，共约 **470 个目录**，量差 26 倍，结论自然不同。
+
+**Why**: 索引的目标是"agent 只读需要的那点信息"。一张总表无论写多细，输入量都是全量；
+分目录后一次查找 = 根导航（20~90 行）+ 目标目录（20~125 行）= 40~200 行，小两个数量级。
+
+**Risk**: 单批子 agent 的文件数超过 60 会被 Token Plan 限额截断（实测报错 2056，任务直接 failed）
+—— `Parts` 的批数要按**目录数**选，不是按文件数。
+
+
+## 2026-12-17 -- 新增 `file_index_ps1`：让 agent 一次 grep 就定位到"哪个文件是干什么的"
+
+**Context**: 同一个会话前面已经说明过文档位置和作用，过一段时间再用时又找不到了。
+根因是长会话会被压缩成摘要，摘要有损，这类散点最先掉；而"让 agent 逐个读文件"也不现实。
+
+**规模实测（决定了方案）**: 工作区 37 个仓、51,478 个已跟踪文件、12,412 个目录
+（`EVA_WP\eva` 一个仓就占 38,699 个文件、`Project\CC\TripPlanner` 占 4,471 个目录）。
+按字面"每个文件夹一份 INDEX.md" = 12,412 个新文件进 git，且多数索引的是 `Obj\*.dir\`、
+`BrowseInfo\` 这种生成物目录。
+
+**方案反转过一次**: 第一版是脚本用正则抽文件头（Doxygen `@brief` / 厂商模板头 `Description:`）
+当"作用"，全量跑 16 秒就出 3,745 行索引 —— 但用户明确否掉：*"机器提取不准确，依赖文档中的自述"*。
+文件头注释经常是模板复制或过时版本，按它填出来的索引看着齐全其实不准。
+⇒ 改成：**"作用"由 agent 真读代码后写，脚本只做机械的那部分**。
+
+**What changed**:
+
+- **新增 `03_Helper_Libraries/file_index_ps1/`**（`file_index.ps1` + `repos.json` + `roles.json` + `AGENTS.md`）：
+  | 模式 | 干什么 | 写哪里 |
+  |---|---|---|
+  | `Scan` | 扫工程，存清单 + 行数 + 内容指纹（SHA1 前 16 位） | `shared\file_index_scan\`（本机） |
+  | `Diff` | 与上次扫描对比，报新增 / 删除 / 内容变更三类缺口 | 控制台（不动任何索引） |
+  | `Skeleton` | 打印当前清单的表格骨架 | 控制台 |
+  | `Parts` | 把清单切成 N 份，每行「路径\t行数」 | `shared\file_index_parts\`（本机） |
+  | `Merge` | 从各仓 `INDEX.md` 拼工作区总表 | `shared\FILE_INDEX.md`（本机） |
+  - **脚本永不写 `INDEX.md`**（`Merge` 只拼表）—— 索引正文由 agent 写，是真源。
+  - 由此得到**稳定性约束**：索引正文只在 agent 主动改写时变。文件改了、删了、加了 →
+    索引一个字不动，只出现在 `Diff` 缺口报告里。指纹按**内容**算，不按 mtime。
+  - 只索引**入库**文件；排除构建产物与本机私有目录（`Obj`/`Exe`/`List`/`BrowseInfo`/`OUTPUT`/
+    `.metadata`/`.vscode`/`logs`…）与备份目录。
+  - **不执行 git commit、不推送、不改 Git 身份。**
+- 8 个自维护工程（p2532-hd / p2532_FUSA / MCAL_Verify / DEMO_PJ / Z211\mcu /
+  hv160_geely4.0 / BOOT1_PJ / BOOT2_PJ）已建指纹快照；
+  白名单式 `.gitignore` 的两个仓（p2532-hd、BOOT1_PJ）补了 `!/INDEX.md` 放行规则
+  （**字节追加，原有字节未变**）。
+
+**验证**: `Scan` 全量 8 个仓 3,745 文件约 16 秒；紧接着 `-Mode Diff` 报"无缺口"（指纹链路自洽）；
+两个白名单仓 `git check-ignore --no-index -- INDEX.md` 已不再被忽略。
+
+**已知坑（写在这里，别再踩）**:
+
+- `New-Object System.Collections.Generic.List[object]` 会报 "Argument types do not match"
+  —— 用 `[System.Collections.Generic.List[object]]::new()`。
+- PowerShell 双引号字符串里的 **反引号是转义符**（`` ` `` + `$` 会把 `$` 吃掉），
+  markdown 的代码块标记写在双引号字符串里要改用单引号 + `-f`。
+- hashtable 不能用 `$h.PSObject.Properties` 枚举键（枚举的是它自己的成员）——
+  用 `$h.ContainsKey()` / `$h[$key]`。
+- 有的仓同时存在 `README.md` 和 `ReadME.md`：快照存**数组**、比对用**大小写敏感字典**
+  （`Dictionary[string,object]` + `StringComparer.Ordinal`），否则撞名或静默吞一个。
+- 快照的 mtime 用 ticks（Int64），JSON 往返后类型变了就不能直接 `-eq` 比大小。
+
 ## 2026-12-17 -- 新增 DSLogic 逻辑分析仪工具（dslogic profile）
 
 **What changed**:

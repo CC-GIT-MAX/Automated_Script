@@ -1,0 +1,13 @@
+{
+  "_comment": "要生成文件索引的工程清单（工作区相对路径）。改这里即可增删工程；也可用 -RepoPath 临时覆盖。",
+  "repos": [
+    "Project/XTD/JAC_p2532/p2532-hd",
+    "Project/XTD/JAC_p2532/p2532_FUSA",
+    "Project/GD_Micro/GD32A511_MCAL_Verify",
+    "Project/XTD/GD32A511_DEMO_PJ",
+    "Project/XTD/Z211/mcu",
+    "Project/XTD/GEELY_4.0/hv160_geely4.0",
+    "Project/XTD/JAC_x6c04a/BOOT1_PJ",
+    "Project/XTD/JAC_x6c04a/BOOT2_PJ"
+  ]
+}
